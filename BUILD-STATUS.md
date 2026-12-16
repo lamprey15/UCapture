@@ -1,3 +1,15 @@
+# 0.6.0 WPF UI 적용 · 2026-12-16
+
+배포: https://github.com/lamprey15/UCapture/releases/tag/v0.6.0
+검증: https://github.com/lamprey15/UCapture/actions/runs/49741735946
+상세: FLUENT-UI.md
+
+코드 작성, Windows 빌드, 기능/회귀 검사, 의존성 조회, 실제 exe 실행, 설치/바로가기/설치된 앱 실행, Releases 게시를 완료했습니다. 상단 설명 입력/실행 취소/다시 실행의 실제 Fluent 컨트롤, 2줄 구조, 테마 및 배포 라이선스 파일 검사도 통과했습니다.
+
+디자인 시안과 구분되는 실제 라이브러리 적용입니다. 사용자 PC의 시각적 평가와 혼합 DPI 확인은 남아 있습니다. 코드 서명과 실제 두 버전 간 업데이트 검증 등의 제한은 SECURITY-REVIEW.md를 참고하세요.
+
+아래는 이전 기록입니다.
+
 # 0.5.4 보안 점검 및 편집 개선 · 2026-12-16
 
 배포: https://github.com/lamprey15/UCapture/releases/tag/v0.5.4
