@@ -5,6 +5,7 @@ u캡처는 캡처 이미지를 서버나 GitHub에 업로드하지 않습니다.
 ## 사용자별 보관
 
 - 최근 캡처: `%LOCALAPPDATA%\UCapture\History`의 PNG 파일, 최대 30개.
+- 마지막 UI 오류 진단: `%LOCALAPPDATA%\UCapture\last-error.log`. 마지막 오류 1건의 텍스트만 로컬에 기록하며 이미지는 포함하지 않고 업로드하지 않습니다.
 - 단축키: `%LOCALAPPDATA%\UCapture\hotkeys.json`.
 - 앱을 종료해도 기록은 남습니다. 30개를 초과하면 오래된 기록을 삭제하며, 앱의 선택 삭제/모두 삭제로 정리할 수 있습니다.
 - 별도로 저장한 PNG/JPG는 사용자가 선택한 위치에 남으며 최근 기록 삭제와 별개입니다.
