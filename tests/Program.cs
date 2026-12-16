@@ -11,8 +11,9 @@ internal static class SmokeTests {
     static void Check(bool value,string message){if(!value)throw new Exception(message);Console.WriteLine("PASS "+message);}
     [STAThread] static int Main(){
         string directory=Path.Combine(Path.GetTempPath(),"UCapture-test-"+Guid.NewGuid().ToString("N"));
-        Window? host=null;
+        Window? host=null;Application? application=null;
         try {
+            application=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};Ui.Initialize(application);System.Threading.SynchronizationContext.SetSynchronizationContext(null);
             Check(!Native.TryCaptureHotkey(0x020A,new IntPtr(long.MaxValue),out _),"64 bit wheel message does not overflow or trigger capture");
             Check(!Native.TryCaptureHotkey(0x312,new IntPtr(long.MaxValue),out _),"invalid 64 bit hotkey identifier is ignored");
             Check(Native.TryCaptureHotkey(0x312,new IntPtr(101),out var mode)&&mode==CaptureMode.FullScreen,"valid hotkey still routes to capture mode");
@@ -47,6 +48,9 @@ internal static class SmokeTests {
             System.Threading.SynchronizationContext.SetSynchronizationContext(null);
             Check(editor.IsVisible,"editor is hosted in a visible Windows surface");
             var toolbarRows=Find<StackPanel>(editor,p=>p.Name=="EditorToolbar");Check(toolbarRows.Children.Count==2,"editor toolbar stays in two fixed rows");
+            var topOptions=Find<StackPanel>(editor,p=>p.Name=="EditorTopOptions");
+            Check(Find<TextBox>(topOptions,p=>p.Name=="DescriptionInput") is Wpf.Ui.Controls.TextBox,"description input uses real WPF UI control in top row");
+            Check(FindButton(topOptions,"되돌리기") is Wpf.Ui.Controls.Button&&FindButton(topOptions,"다시 실행") is Wpf.Ui.Controls.Button,"undo and redo use Fluent controls in top row");
             var zoom=Find<ComboBox>(editor,c=>c.Name=="ImageZoom");
             zoom.SelectedIndex=-1;zoom.SelectedIndex=3;
             Check(editor.Render().PixelWidth==400,"empty zoom selection recovers without exception");
@@ -87,7 +91,7 @@ internal static class SmokeTests {
                 Check(bytes!=null&&bytes.Length==4&&BitConverter.ToUInt32(bytes,0)==0,"clipboard opt out flag: "+format);
             }
             Console.WriteLine("All smoke tests passed.");return 0;
-        }catch(Exception ex){Console.Error.WriteLine(ex);return 1;}finally{host?.Close();if(Directory.Exists(directory))Directory.Delete(directory,true);}
+        }catch(Exception ex){Console.Error.WriteLine(ex);return 1;}finally{host?.Close();application?.Shutdown();if(Directory.Exists(directory))Directory.Delete(directory,true);}
     }
     static byte[] Pixel(BitmapSource image,int x,int y){var c=new FormatConvertedBitmap(image,PixelFormats.Bgra32,null,0);byte[] p=new byte[4];c.CopyPixels(new Int32Rect(x,y,1,1),p,4,0);return p;}
     static T Find<T>(DependencyObject root,Func<T,bool>? predicate=null) where T:DependencyObject {if(root is T value&&(predicate==null||predicate(value)))return value;for(int i=0;i<VisualTreeHelper.GetChildrenCount(root);i++){try{return Find<T>(VisualTreeHelper.GetChild(root,i),predicate);}catch(InvalidOperationException){}}throw new InvalidOperationException(typeof(T).Name);}

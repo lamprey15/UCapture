@@ -26,7 +26,7 @@ public static class Program
             signal.Set();return 0;
         }
         var app=new Application {ShutdownMode=ShutdownMode.OnExplicitShutdown};
-        app.Resources.Add(typeof(System.Windows.Controls.Button),Ui.ButtonStyle());
+        Ui.Initialize(app);
         app.Exit+=(_,_)=>Brand.TrayIcon.Dispose();
         var activation=ThreadPool.RegisterWaitForSingleObject(signal,(_,_)=>{
             if(!app.Dispatcher.HasShutdownStarted)app.Dispatcher.BeginInvoke(new Action(()=>{

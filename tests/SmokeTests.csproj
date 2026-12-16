@@ -10,4 +10,4 @@
 <Compile Include="../src/UCapture/Ui.cs" Link="Ui.cs" />
 <Compile Include="../src/UCapture/Icons.cs" Link="Icons.cs" />
 <Compile Include="../src/UCapture/RuntimeOptions.cs" Link="RuntimeOptions.cs" />
-</ItemGroup></Project>
+</ItemGroup><ItemGroup><PackageReference Include="WPF-UI" Version="4.3.0" /></ItemGroup></Project>

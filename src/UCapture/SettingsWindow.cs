@@ -5,7 +5,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 namespace UCapture;
-internal sealed class SettingsWindow : Window {
+internal sealed class SettingsWindow : Wpf.Ui.Controls.FluentWindow {
     readonly Dictionary<CaptureMode,HotkeySpec> specs;
     internal SettingsWindow(HotkeyManager manager){
         FontFamily=Ui.AppFont;FontSize=14;Title="단축키 설정";Width=480;Height=355;ResizeMode=ResizeMode.NoResize;WindowStartupLocation=WindowStartupLocation.CenterOwner;
@@ -15,7 +15,7 @@ internal sealed class SettingsWindow : Window {
         foreach(var mode in Enum.GetValues<CaptureMode>()){
             var row=new DockPanel{Margin=new Thickness(0,5,0,5)};panel.Children.Add(row);
             row.Children.Add(new TextBlock{Text=MainWindow.ModeLabel(mode),Width=110,VerticalAlignment=VerticalAlignment.Center});
-            var box=new TextBox{Text=specs[mode].ToString(),IsReadOnly=true,Padding=new Thickness(8)};row.Children.Add(box);
+            var box=new Wpf.Ui.Controls.TextBox{ClearButtonEnabled=false,Text=specs[mode].ToString(),IsReadOnly=true,Padding=new Thickness(8)};row.Children.Add(box);
             box.PreviewKeyDown+=(_,e)=>{e.Handled=true;var key=e.Key==Key.System?e.SystemKey:e.Key;
                 if(key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt or Key.LeftShift or Key.RightShift or Key.LWin or Key.RWin or Key.Tab)return;
                 if(key==Key.Escape){Close();return;}

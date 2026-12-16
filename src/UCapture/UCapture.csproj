@@ -8,7 +8,7 @@
     <Nullable>enable</Nullable>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>UCapture</AssemblyName>
-    <Version>0.5.4</Version>
+    <Version>0.6.0</Version>
     <RootNamespace>UCapture</RootNamespace>
     <Product>u캡처</Product>
     <Title>u캡처</Title>
@@ -16,4 +16,5 @@
   </PropertyGroup>
   <ItemGroup><EmbeddedResource Include="Assets/UCapture.ico" /></ItemGroup>
   <ItemGroup><PackageReference Include="Velopack" Version="1.2.161" /></ItemGroup>
+  <ItemGroup><PackageReference Include="WPF-UI" Version="4.3.0" /><Content Include="../../THIRD-PARTY-NOTICES/*.txt" Link="Licenses/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" /></ItemGroup>
 </Project>

@@ -11,7 +11,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Forms=System.Windows.Forms;
 namespace UCapture;
-public sealed class MainWindow : Window {
+public sealed class MainWindow : Wpf.Ui.Controls.FluentWindow {
     readonly HistoryStore history=new();readonly Forms.NotifyIcon tray;
     readonly ContentControl documentHost=new();readonly ListBox list=new();readonly TextBlock status=new();readonly TextBlock count=new();
     readonly Button newCaptureButton;
@@ -25,10 +25,10 @@ public sealed class MainWindow : Window {
     readonly UpdateService updates=new();
     readonly System.Windows.Threading.DispatcherTimer updateTimer=new(){Interval=TimeSpan.FromHours(6)};
     readonly TextBlock updateStatus=new(){VerticalAlignment=VerticalAlignment.Center,Foreground=Ui.Accent};
-    readonly Button restartUpdate=new(){Content="업데이트 후 재시작",Visibility=Visibility.Collapsed,Margin=new Thickness(10,0,0,0)};
+    readonly Button restartUpdate=new Wpf.Ui.Controls.Button{Appearance=Wpf.Ui.Controls.ControlAppearance.Primary,Content="업데이트 후 재시작",Visibility=Visibility.Collapsed,Margin=new Thickness(10,0,0,0)};
     public MainWindow(){
-        Icon=Brand.WindowIcon;Title="u캡처 · 캡처 결과";Width=1440;Height=900;MinWidth=600;MinHeight=400;WindowStartupLocation=WindowStartupLocation.CenterScreen;
-        FontFamily=Ui.AppFont;Background=new SolidColorBrush(Color.FromRgb(242,245,250));
+        Icon=Brand.WindowIcon;Title=$"u캡처 · {typeof(MainWindow).Assembly.GetName().Version?.ToString(3)}";Width=1440;Height=900;MinWidth=600;MinHeight=400;WindowStartupLocation=WindowStartupLocation.CenterScreen;
+        FontFamily=Ui.AppFont;FontSize=14;Background=new SolidColorBrush(Color.FromRgb(242,245,250));
         var root=new DockPanel();Content=root;
         var header=new DockPanel{Background=Brushes.White,LastChildFill=false,Margin=new Thickness(0,0,0,1)};DockPanel.SetDock(header,Dock.Top);root.Children.Add(header);
         header.Children.Add(new TextBlock{Text="u캡처",FontSize=18,FontWeight=FontWeights.Bold,Foreground=Ui.Accent,Margin=new Thickness(16,8,20,8),VerticalAlignment=VerticalAlignment.Center});
@@ -44,7 +44,7 @@ public sealed class MainWindow : Window {
         var title=new StackPanel{Margin=new Thickness(14)};DockPanel.SetDock(title,Dock.Top);side.Children.Add(title);
         title.Children.Add(new TextBlock{Text="최근 캡처",FontSize=17,FontWeight=FontWeights.Bold});count.Margin=new Thickness(0,5,0,0);title.Children.Add(count);
         var actions=new WrapPanel{Margin=new Thickness(8)};DockPanel.SetDock(actions,Dock.Bottom);side.Children.Add(actions);
-        var export=Ui.Tool(actions,"체크한 이미지 저장","save",ExportChecked);export.Background=Ui.Accent;export.Foreground=Brushes.White;
+        var export=Ui.Tool(actions,"체크한 이미지 저장","save",ExportChecked);Ui.Primary(export);
         Ui.Add(actions,"전체 선택/해제",()=>{bool check=history.Entries.Any(e=>!e.IsChecked);foreach(var entry in history.Entries)entry.IsChecked=check;list.Items.Refresh();});
         Ui.Tool(actions,"현재 삭제","delete",DeleteSelected);Ui.Add(actions,"모두 삭제",ClearHistory);
         list.BorderThickness=new Thickness(0);list.ItemContainerStyle=Ui.HistoryCardStyle();list.ItemsSource=history.Entries;list.Margin=new Thickness(8,0,8,0);
@@ -135,6 +135,9 @@ public sealed class MainWindow : Window {
         results["HotkeyRegistration"]="passed";
         if(!tray.Visible)throw new InvalidOperationException("Tray icon is not active.");
         results["Tray"]="passed";
+        if(!Application.Current.Resources.MergedDictionaries.Any(d=>d is Wpf.Ui.Markup.ThemesDictionary)||!Application.Current.Resources.MergedDictionaries.Any(d=>d is Wpf.Ui.Markup.ControlsDictionary))throw new InvalidOperationException("Fluent theme resources missing.");
+        if(!File.Exists(Path.Combine(AppContext.BaseDirectory,"Licenses","WPF-UI.txt"))||!File.Exists(Path.Combine(AppContext.BaseDirectory,"Licenses","Fluent-System-Icons.txt")))throw new InvalidOperationException("Third party licenses missing from published application.");
+        results["FluentThemeAndLicenses"]="passed";
         Native.SendMessage(new WindowInteropHelper(this).Handle,0x020A,new IntPtr(0xFF880000L),IntPtr.Zero);
         results["WheelMessageWithoutOverflow"]="passed";
         launcher.Show();

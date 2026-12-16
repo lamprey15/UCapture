@@ -4,14 +4,16 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 namespace UCapture;
-internal sealed class LauncherWindow : Window
+internal sealed class LauncherWindow : Wpf.Ui.Controls.FluentWindow
 {
     internal LauncherWindow(Action<CaptureMode> capture,Action recent,Action settings,Func<CaptureMode,string> shortcut)
     {
-        Title="u캡처";Icon=Brand.WindowIcon;Width=560;Height=265;ResizeMode=ResizeMode.NoResize;WindowStartupLocation=WindowStartupLocation.CenterScreen;
-        FontFamily=Ui.AppFont;Background=Brushes.White;
+        Title="u캡처";Icon=Brand.WindowIcon;Width=560;Height=315;ResizeMode=ResizeMode.NoResize;WindowStartupLocation=WindowStartupLocation.CenterScreen;
+        FontFamily=Ui.AppFont;FontSize=14;Background=Brushes.White;
         var root=new StackPanel {Margin=new Thickness(12)};Content=root;
 
+        root.Children.Add(new TextBlock{Text="새 캡처",FontSize=22,FontWeight=FontWeights.SemiBold,Margin=new Thickness(4,0,0,4)});
+        root.Children.Add(new TextBlock{Text="영역을 선택하거나 단축키로 바로 시작하세요.",Foreground=Ui.Muted,FontSize=14,Margin=new Thickness(4,0,0,12)});
         var modes=new UniformGrid {Columns=3};root.Children.Add(modes);
         foreach(var mode in Enum.GetValues<CaptureMode>())
         {
