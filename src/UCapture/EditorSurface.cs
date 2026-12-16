@@ -71,18 +71,36 @@ public sealed class EditorSurface : UserControl {
     void Redo(){if(redo.Count>0){canvas.Children.Add(redo.Pop());dirty=true;}}
 
     public BitmapSource Render(){
-        // Export in source-pixel coordinates. LayoutTransform is only a display zoom.
-        var displayTransform=canvas.LayoutTransform;
-        try {
-            canvas.LayoutTransform=Transform.Identity;
-            canvas.Measure(new Size(canvas.Width,canvas.Height));
-            canvas.Arrange(new Rect(0,0,canvas.Width,canvas.Height));
-            canvas.UpdateLayout();
-            var bmp=new RenderTargetBitmap((int)canvas.Width,(int)canvas.Height,96,96,PixelFormats.Pbgra32);
-            bmp.Render(canvas);bmp.Freeze();return bmp;
+        // Compose from document elements, independently of viewport clipping and zoom.
+        var visual=new DrawingVisual();
+        using(var dc=visual.RenderOpen()) {
+            dc.PushClip(new RectangleGeometry(new Rect(0,0,canvas.Width,canvas.Height)));
+            dc.DrawRectangle(Brushes.White,null,new Rect(0,0,canvas.Width,canvas.Height));
+            foreach(UIElement element in canvas.Children) {
+                double x=Canvas.GetLeft(element),y=Canvas.GetTop(element);
+                if(double.IsNaN(x))x=0;if(double.IsNaN(y))y=0;
+                dc.PushTransform(new TranslateTransform(x,y));dc.PushOpacity(element.Opacity);
+                if(element is System.Windows.Controls.Image image)dc.DrawImage(image.Source,new Rect(0,0,image.Width,image.Height));
+                else if(element is Rectangle rect)dc.DrawRectangle(rect.Fill,rect.Stroke==null?null:new Pen(rect.Stroke,rect.StrokeThickness),new Rect(0,0,rect.Width,rect.Height));
+                else if(element is Polyline line && line.Points.Count>1) {
+                    var geometry=new StreamGeometry();using(var c=geometry.Open()){c.BeginFigure(line.Points[0],false,false);for(int i=1;i<line.Points.Count;i++)c.LineTo(line.Points[i],true,false);}
+                    dc.DrawGeometry(null,new Pen(line.Stroke,line.StrokeThickness){LineJoin=line.StrokeLineJoin},geometry);
+                }
+                else if(element is System.Windows.Shapes.Path path)dc.DrawGeometry(path.Fill,new Pen(path.Stroke,path.StrokeThickness){LineJoin=path.StrokeLineJoin},path.Data);
+                else if(element is TextBlock label)DrawText(dc,label,new Point(0,0));
+                else if(element is Border badge && badge.Child is TextBlock caption) {
+                    dc.DrawRoundedRectangle(badge.Background,null,new Rect(0,0,badge.Width,badge.Height),badge.CornerRadius.TopLeft,badge.CornerRadius.TopLeft);
+                    var formatted=FormatText(caption);dc.DrawText(formatted,new Point((badge.Width-formatted.Width)/2,(badge.Height-formatted.Height)/2));
+                }
+                dc.Pop();dc.Pop();
+            }
+            dc.Pop();
         }
-        finally {canvas.LayoutTransform=displayTransform;canvas.InvalidateMeasure();}
+        var bmp=new RenderTargetBitmap((int)canvas.Width,(int)canvas.Height,96,96,PixelFormats.Pbgra32);bmp.Render(visual);bmp.Freeze();return bmp;
     }
+    static FormattedText FormatText(TextBlock label)=>new(label.Text,System.Globalization.CultureInfo.CurrentCulture,label.FlowDirection,new Typeface(label.FontFamily,label.FontStyle,label.FontWeight,label.FontStretch),label.FontSize,label.Foreground,1);
+    static void DrawText(DrawingContext dc,TextBlock label,Point position)=>dc.DrawText(FormatText(label),position);
+
     async void Copy(){try{await BitmapTools.CopyAsync(Render());status.Text="클립보드에 복사했습니다. Ctrl+V로 붙여넣으세요.";}catch(Exception ex){MessageBox.Show("복사 실패: "+ex.Message);}}
     void Save(){var dialog=new Microsoft.Win32.SaveFileDialog {Filter="PNG 이미지|*.png|JPEG 이미지|*.jpg",FileName="Capture_"+DateTime.Now.ToString("yyyyMMdd_HHmmss"),InitialDirectory=Environment.GetFolderPath(Environment.SpecialFolder.MyPictures)};if(dialog.ShowDialog()!=true)return;BitmapTools.WriteImage(Render(),dialog.FileName,dialog.FilterIndex==2);status.Text="저장됨: "+dialog.FileName;}
 }
