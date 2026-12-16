@@ -30,3 +30,9 @@ GitHub runner 운영체제는 Windows Server 2025입니다. Windows 10/11에서 
 실행 검증 이미지와 결과 JSON은 Actions의 UCapture-Windows-validation 및 UCapture-installer-validation 아티팩트에 있습니다. UCapture-ui-preview.png는 이전 설계 이미지이며 실행 화면이 아닙니다.
 
 RuntimeSmoke는 임시 데이터 폴더와 별도 인스턴스 잠금을 사용하며 업데이트 통신을 하지 않습니다. 자동 실행 검사는 클립보드에 캡처 이미지를 씁니다. 설치 검사는 격리 GitHub Actions 환경에서만 실행하도록 제한했습니다.
+
+## 로컬 보관 기준 보강 · 2026-12-16
+
+PRIVACY.md에 사용자별 로컬 보관·외부 통신·클립보드 범위를 명시했습니다. 검사 이미지 업로드를 제외하고 JSON/로그만 업로드하도록 변경했습니다.
+
+검증 작업 https://github.com/lamprey15/UCapture/actions/runs/49722074373 에서 기능 검사·빌드·실제 앱 실행을 통과했습니다. UCapture-Windows-validation 아티팩트를 내려받아 runtime-results.json만 있으며 이미지 파일이 없음을 확인했습니다. 기존 0.5.0 설치파일과 앱 실행 코드는 변경하지 않았습니다. 이전 작업의 테스트 화면 아티팩트는 과거 기록으로 남아 있습니다.

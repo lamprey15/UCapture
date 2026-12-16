@@ -2,12 +2,12 @@
   ".config/dotnet-tools.json": "3980b65f8681934111ea0647b31f213e55309ea64f20a3a7b4e8e81009bba28a",
   ".editorconfig": "80a6973cad07e371dd4867a7cde499a1abd09e0ec7be377e484e95214a2d5e36",
   ".gitattributes": "6ab43bb5e00cd95d8614c9d5dbe2a62bdbca1006a7afd62dd9fbf9c24f3b46b3",
-  ".github/workflows/build.yml": "ba753d91733cb3ba2a298971da90de4c14d707baabd1ba0d959d8c5257e83bf0",
-  ".gitignore": "3456666fcacc524aa81492457ecf73cf044dd2b0a9fdecdb5818210df374ff7b",
-  "BUILD-STATUS.md": "d325311513404ddb69c5103ad5e9d4d416d90408a0883daa10747a2e1d211293",
+  ".github/workflows/build.yml": "401b70428faf7ffbd119cec200f8c7a8640c0881b35a1bec8b20f968e3cb2241",
+  ".gitignore": "493fcb124f1eccdacfd4b45a4e5fb111608bb13317f869e243231a256a6ae6b8",
+  "BUILD-STATUS.md": "3623b548a6f53bba153d76f492c782782e5240d01093d12b80c6ff733cf9ff28",
   "DESIGN-A.md": "f0c82b73275eaac4fbe123900c43f0c41d30c7834a9297e9d12bf73443d8c4f0",
   "DEVELOPMENT.md": "3722196a718274db10e3a6934123159c0985477518660c2b360eac216d434fa6",
-  "README.md": "13fbfec89438e49e78115d288e0605aadbc8b30705e7867c9fed7cd3be23e13c",
+  "README.md": "0b9ba89800e3bd54551e4418e65eb6b9a6e9e31202314a123bf3ee30af579fd2",
   "Setup-and-Run.cmd": "3bfbfb7fdd0507956979e76179f48f3f3aa2cdee7210dc58594a559ebdb1a001",
   "UCapture-ui-preview.png": "7bf677a74865a7dde793cbe2d2c0955e86589b9db1fca72796e1cb04b1210be3",
   "UPDATING.md": "6c2f36a7510e5aae8295926b3e1f79c3f8ecd4fcd71517b8f1f8718d50e22712",
@@ -41,5 +41,6 @@
   "src/UCapture/UpdateService.cs": "3c83afa57a25aae48133c778acce063b8bc040199199d7b077f85891747163cf",
   "src/UCapture/app.manifest": "6c600f4b9d9c0063eff33b245e780f8aae230b4dd0fdc750a723d1b95a296700",
   "tests/Program.cs": "f073117f1f8a7a9b915150be8e11e64725d2f6c302babb9b7621c48b2f132ac8",
-  "tests/SmokeTests.csproj": "61192b41e3d6a2e159f1c150643cb600e7de60281a1bd349e0c88faee59d37e0"
+  "tests/SmokeTests.csproj": "61192b41e3d6a2e159f1c150643cb600e7de60281a1bd349e0c88faee59d37e0",
+  "PRIVACY.md": "73e7a87e8df0719a6db2186f82ff47db4a6c822f93a80b345d25615f487b6fbc"
 }
