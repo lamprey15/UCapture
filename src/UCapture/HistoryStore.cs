@@ -40,7 +40,7 @@ internal sealed class HistoryStore {
         string path=System.IO.Path.Combine(directory,DateTime.Now.ToString("yyyy-MM-dd HH-mm-ss-fff")+"_"+Guid.NewGuid().ToString("N")+".png");
         var entry=await Task.Run(()=>{BitmapTools.AtomicPng(image,path);return Entry(path,BitmapTools.Thumbnail(image));});
         Entries.Insert(0,entry);
-        while(Entries.Count>Limit){var last=Entries[^1];Entries.RemoveAt(Entries.Count-1);await DeleteFileAsync(last.Path);}
+        while(Entries.Count>Limit){var last=Entries[^1];try{await Task.Run(()=>File.Delete(last.Path));Entries.RemoveAt(Entries.Count-1);}catch(Exception ex){Warning="오래된 캡처 파일 삭제 실패: "+ex.Message;throw;}}
         return entry;
     }
     internal async Task UpdateAsync(CaptureEntry entry,BitmapSource image){
@@ -48,6 +48,13 @@ internal sealed class HistoryStore {
         var thumb=BitmapTools.Thumbnail(image);entry.Thumbnail=thumb;
     }
     internal async Task RemoveAsync(CaptureEntry entry){await Task.Run(()=>File.Delete(entry.Path));Entries.Remove(entry);}
-    internal async Task ClearAsync(){foreach(var entry in Entries.ToArray())await RemoveAsync(entry);}
-    async Task DeleteFileAsync(string path){try{await Task.Run(()=>File.Delete(path));}catch(Exception ex){Warning="오래된 캡처 파일 삭제 실패: "+ex.Message;}}
+    internal async Task ClearAsync(){
+        // Include unreadable images and interrupted writes, not just loaded entries.
+        var failures=new System.Collections.Generic.List<Exception>();
+        foreach(var path in Directory.EnumerateFiles(directory).Where(p=>p.EndsWith(".png",StringComparison.OrdinalIgnoreCase)||p.EndsWith(".png.tmp",StringComparison.OrdinalIgnoreCase)).ToArray()){
+            try{await Task.Run(()=>File.Delete(path));var entry=Entries.FirstOrDefault(e=>e.Path==path);if(entry!=null)Entries.Remove(entry);}catch(Exception ex){failures.Add(ex);}
+        }
+        if(failures.Count>0)throw new AggregateException("일부 캡처를 삭제하지 못했습니다. 파일 사용 여부와 권한을 확인하세요.",failures);
+        Entries.Clear();Warning=null;
+    }
 }

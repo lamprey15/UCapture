@@ -34,7 +34,7 @@ internal static class Native {
         },IntPtr.Zero);return result;
     }
     internal static BitmapSource Snapshot(Drawing.Rectangle r){
-        if((long)r.Width*r.Height>100_000_000)throw new InvalidOperationException("화면 크기가 너무 큽니다. 모니터 해상도 또는 연결 구성을 줄여주세요.");
+        BitmapTools.ValidateDimensions(r.Width,r.Height);
         using var bitmap=new Drawing.Bitmap(r.Width,r.Height);
         using(var g=Drawing.Graphics.FromImage(bitmap))g.CopyFromScreen(r.Location,Drawing.Point.Empty,r.Size);
         var h=bitmap.GetHbitmap();try{var image=Imaging.CreateBitmapSourceFromHBitmap(h,IntPtr.Zero,Int32Rect.Empty,BitmapSizeOptions.FromEmptyOptions());image.Freeze();return image;}finally{DeleteObject(h);}

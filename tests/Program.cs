@@ -57,7 +57,21 @@ internal static class SmokeTests {
             FindButton(editor,"다시 실행").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Check(Pixel(editor.Render(),30,30).Take(3).All(b=>b==0),"redo restores mask in export");
             store.UpdateAsync(latest,output).GetAwaiter().GetResult();Check(Pixel(BitmapTools.Load(latest.Path),30,30).Take(3).All(b=>b==0),"edited history persists flattened pixels");
             File.WriteAllText(Path.Combine(directory,"ZZZZ_corrupt.png"),"invalid image");var corrupt=new HistoryStore(directory);corrupt.LoadAsync().GetAwaiter().GetResult();Check(corrupt.Entries.Count==30,"corrupt history does not block valid captures");
-            store.ClearAsync().GetAwaiter().GetResult();Check(store.Entries.Count==0&&Directory.GetFiles(directory,"*.png").Length==1,"clear deletes known history files");
+            File.WriteAllText(Path.Combine(directory,"interrupted.png.tmp"),"partial capture");
+            File.WriteAllText(Path.Combine(directory,"keep.txt"),"unrelated file");
+            string locked=Path.Combine(directory,"ZZZZ_corrupt.png");
+            using(var file=File.Open(locked,FileMode.Open,FileAccess.Read,FileShare.Read)){
+                bool failed=false;try{store.ClearAsync().GetAwaiter().GetResult();}catch(AggregateException){failed=true;}
+                Check(failed&&File.Exists(locked),"locked history deletion reports failure instead of claiming success");
+            }
+            store.ClearAsync().GetAwaiter().GetResult();Check(store.Entries.Count==0&&Directory.GetFiles(directory,"*.png").Length==0&&Directory.GetFiles(directory,"*.png.tmp").Length==0,"clear removes corrupt and interrupted captures");
+            Check(File.Exists(Path.Combine(directory,"keep.txt")),"clear preserves unrelated files");
+            bool largeRejected=false;try{BitmapTools.ValidateDimensions(100000,100000);}catch(InvalidDataException){largeRejected=true;}Check(largeRejected,"oversized image is rejected before allocating pixels");
+            BitmapTools.CopyAsync(image).GetAwaiter().GetResult();Check(Clipboard.ContainsImage(),"private clipboard retains image paste support");
+            foreach(string format in new[]{"CanIncludeInClipboardHistory","CanUploadToCloudClipboard"}){
+                var value=Clipboard.GetData(format);byte[]? bytes=value is MemoryStream stream?stream.ToArray():value as byte[];
+                Check(bytes!=null&&bytes.Length==4&&BitConverter.ToUInt32(bytes,0)==0,"clipboard opt out flag: "+format);
+            }
             Console.WriteLine("All smoke tests passed.");return 0;
         }catch(Exception ex){Console.Error.WriteLine(ex);return 1;}finally{host?.Close();if(Directory.Exists(directory))Directory.Delete(directory,true);}
     }
