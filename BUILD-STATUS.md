@@ -1,3 +1,17 @@
+# 0.5.4 보안 점검 및 편집 개선 · 2026-12-16
+
+배포: https://github.com/lamprey15/UCapture/releases/tag/v0.5.4
+검증: https://github.com/lamprey15/UCapture/actions/runs/49733923799
+점검 기록: SECURITY-REVIEW.md
+
+코드 작성, Windows 빌드, 기능/보안 회귀 검사, NuGet 알려진 취약점 조회, 실제 exe 실행, 설치·바로가기·설치된 앱 실행, Releases 게시가 완료됐습니다.
+
+이번 수정: 64비트 휠 메시지 overflow, 이미지 크기별 결과창, 2줄 도구/색상·두께 첫 줄, 최근 캡처 체크 일괄 PNG 저장. 0.5.3의 삭제/클립보드/이미지 제한 보강도 포함합니다.
+
+의존성 조회에서 취약 패키지 보고가 없었으며 이는 전체 보안 인증이 아닙니다. 코드 서명, 다중 사용자 ACL, 두 버전 간 실제 업데이트 적용, 사용자 PC의 혼합 DPI와 실사용 클릭 검증은 남았습니다. 캡처 이미지는 GitHub에 업로드하지 않습니다.
+
+아래는 이전 기록입니다.
+
 # 0.5.2 아이콘 재실행 · 2026-12-16
 
 배포: https://github.com/lamprey15/UCapture/releases/tag/v0.5.2
