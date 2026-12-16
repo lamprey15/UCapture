@@ -11,6 +11,7 @@ internal sealed record WindowTarget(IntPtr Handle, Drawing.Rectangle Bounds);
 internal static class Native {
     [StructLayout(LayoutKind.Sequential)] internal struct NativePoint {public int X,Y;}
     [StructLayout(LayoutKind.Sequential)] internal struct NativeRect {public int Left,Top,Right,Bottom;}
+    [DllImport("user32.dll")] internal static extern bool AllowSetForegroundWindow(uint processId);
     [DllImport("user32.dll")] internal static extern bool RegisterHotKey(IntPtr h,int id,uint modifiers,uint key);
     [DllImport("user32.dll")] internal static extern bool UnregisterHotKey(IntPtr h,int id);
     [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr h);

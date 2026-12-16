@@ -1,6 +1,9 @@
 using System;
 using System.IO;
 using System.Threading;
+using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text;
 using System.Windows;
 using Velopack;
 namespace UCapture;
@@ -10,18 +13,28 @@ public static class Program
     {
         VelopackApp.Build().Run();
         RuntimeOptions.IsSmokeTest=Array.IndexOf(args,"--smoke-test")>=0;
-        string mutexName=RuntimeOptions.IsSmokeTest?"Local\\UCapture.Validation."+Environment.ProcessId:"Local\\UCapture.Instance";
-        using var mutex=new Mutex(true,mutexName,out bool first);
-        if(!first){MessageBox.Show("u캡처가 실행 중입니다. 트레이 아이콘을 확인하세요.");return 0;}
+        int outputIndex=Array.IndexOf(args,"--smoke-output");
+        string output=outputIndex>=0&&outputIndex+1<args.Length?Path.GetFullPath(args[outputIndex+1]):Path.Combine(Environment.CurrentDirectory,"validation","runtime");
+        string instance=RuntimeOptions.IsSmokeTest?"UCapture.Validation."+Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(output))):"UCapture.Instance";
+        using var signal=new EventWaitHandle(false,EventResetMode.AutoReset,"Local\\"+instance+".Activate");
+        using var mutex=new Mutex(true,"Local\\"+instance,out bool first);
+        if(!first){
+            // The launched process may transfer its foreground permission to the owner.
+            foreach(var process in Process.GetProcessesByName(Process.GetCurrentProcess().ProcessName))using(process){
+                try{if(process.Id!=Environment.ProcessId&&process.SessionId==Process.GetCurrentProcess().SessionId&&string.Equals(process.MainModule?.FileName,Environment.ProcessPath,StringComparison.OrdinalIgnoreCase))Native.AllowSetForegroundWindow((uint)process.Id);}catch{}
+            }
+            signal.Set();return 0;
+        }
         var app=new Application {ShutdownMode=ShutdownMode.OnExplicitShutdown};
         app.Resources.Add(typeof(System.Windows.Controls.Button),Ui.ButtonStyle());
         app.Exit+=(_,_)=>Brand.TrayIcon.Dispose();
-        if(RuntimeOptions.IsSmokeTest)
-        {
-            int index=Array.IndexOf(args,"--smoke-output");
-            string output=index>=0&&index+1<args.Length?args[index+1]:Path.Combine(Environment.CurrentDirectory,"validation","runtime");
-            return RuntimeSmoke.Run(app,output);
-        }
+        var activation=ThreadPool.RegisterWaitForSingleObject(signal,(_,_)=>{
+            if(!app.Dispatcher.HasShutdownStarted)app.Dispatcher.BeginInvoke(new Action(()=>{
+                foreach(Window window in app.Windows)if(window is MainWindow existing){existing.RequestActivation();break;}
+            }));
+        },null,Timeout.Infinite,false);
+        app.Exit+=(_,_)=>activation.Unregister(null);
+        if(RuntimeOptions.IsSmokeTest)return RuntimeSmoke.Run(app,output);
         var main=new MainWindow();
         app.DispatcherUnhandledException+=(_,e)=>{
             // Keep recoverable UI failures inline; diagnostic text stays on this PC.

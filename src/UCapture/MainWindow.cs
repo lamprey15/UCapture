@@ -82,6 +82,12 @@ public sealed class MainWindow : Window {
     void UpdateCount()=>count.Text=$"{history.Entries.Count} / {HistoryStore.Limit}개 · 최신순";
     void RefreshHotkeyLabels(){newCaptureButton.ToolTip=hotkeys==null?"새 캡처":string.Join("\n",hotkeys.Current.Select(key=>ModeLabel(key.Mode)+": "+key));}
     IntPtr Hook(IntPtr h,int msg,IntPtr w,IntPtr l,ref bool handled){int id=w.ToInt32();if(msg==0x312&&id>=100&&id<=102){handled=true;if(settings==null)Capture((CaptureMode)(id-100));}return IntPtr.Zero;}
+    internal async void RequestActivation(){
+        await Initialization;
+        if(quitting||working)return;
+        if(settings!=null){settings.Activate();return;}
+        launcher.Show();launcher.WindowState=WindowState.Normal;launcher.Activate();
+    }
     void ShowResults(){if(working)return;launcher.Hide();Show();WindowState=WindowState.Normal;Activate();}
     internal void ShowOperationError(){status.Text="작업을 완료하지 못했습니다. 다시 시도하세요. 오류 기록은 이 PC에만 보관됩니다.";}
     void ShowEmpty(){editor=null;current=null;documentHost.Content=new TextBlock{Text="캡처할 화면을 선택하세요\n\n영역 · 전체 화면 · 창\n\n최근 캡처는 오른쪽에서 다시 열 수 있습니다.",TextAlignment=TextAlignment.Center,FontSize=21,Foreground=Brushes.SlateGray,VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center};}
@@ -94,7 +100,19 @@ public sealed class MainWindow : Window {
         if(working)return;Working=true;bool wasVisible=IsVisible,launcherVisible=launcher.IsVisible;var previousState=WindowState;
         try{
             await FlushAsync();Hide();launcher.Hide();await Task.Delay(90);
-            var bounds=Forms.SystemInformation.VirtualScreen;var targets=mode==CaptureMode.Window?Native.Windows():new System.Collections.Generic.List<WindowTarget>();
+            // Relaunch the real executable while the first instance is hidden.
+        Hide();
+        var launch=new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!){UseShellExecute=false};
+        launch.ArgumentList.Add("--smoke-test");launch.ArgumentList.Add("--smoke-output");launch.ArgumentList.Add(output);
+        using(var second=System.Diagnostics.Process.Start(launch)??throw new InvalidOperationException("Second launch failed.")){
+            using var timeout=new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(15));
+            try{await second.WaitForExitAsync(timeout.Token);}catch(OperationCanceledException){second.Kill();throw new InvalidOperationException("Second launch did not exit.");}
+            if(second.ExitCode!=0)throw new InvalidOperationException("Second launch failed.");
+        }
+        for(int attempt=0;attempt<50&&!launcher.IsVisible;attempt++)await Task.Delay(100);
+        if(!launcher.IsVisible)throw new InvalidOperationException("Second launch did not reveal the existing launcher.");
+        results["SecondLaunchActivation"]="passed";launcher.Hide();
+        var bounds=Forms.SystemInformation.VirtualScreen;var targets=mode==CaptureMode.Window?Native.Windows():new System.Collections.Generic.List<WindowTarget>();
             var screenshot=await Task.Run(()=>Native.Snapshot(bounds));BitmapSource? image=screenshot;
             if(mode!=CaptureMode.FullScreen){var overlay=new SelectionWindow(screenshot,bounds,mode,targets);image=overlay.ShowDialog()==true?overlay.Result:null;}
             if(image!=null)await AddAsync(image);else if(wasVisible){Show();WindowState=previousState;}else if(launcherVisible)launcher.Show();
@@ -116,6 +134,18 @@ public sealed class MainWindow : Window {
         RuntimeSmoke.SaveWindow(launcher,Path.Combine(output,"launcher.png"));
         results["LauncherRendered"]="passed";
         launcher.Hide();
+        // Relaunch the real executable while the first instance is hidden.
+        Hide();
+        var launch=new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!){UseShellExecute=false};
+        launch.ArgumentList.Add("--smoke-test");launch.ArgumentList.Add("--smoke-output");launch.ArgumentList.Add(output);
+        using(var second=System.Diagnostics.Process.Start(launch)??throw new InvalidOperationException("Second launch failed.")){
+            using var timeout=new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(15));
+            try{await second.WaitForExitAsync(timeout.Token);}catch(OperationCanceledException){second.Kill();throw new InvalidOperationException("Second launch did not exit.");}
+            if(second.ExitCode!=0)throw new InvalidOperationException("Second launch failed.");
+        }
+        for(int attempt=0;attempt<50&&!launcher.IsVisible;attempt++)await Task.Delay(100);
+        if(!launcher.IsVisible)throw new InvalidOperationException("Second launch did not reveal the existing launcher.");
+        results["SecondLaunchActivation"]="passed";launcher.Hide();
         var bounds=Forms.SystemInformation.VirtualScreen;
         var screenshot=Native.Snapshot(bounds);
         if(screenshot.PixelWidth!=bounds.Width||screenshot.PixelHeight!=bounds.Height)throw new InvalidOperationException("Desktop capture dimensions differ.");
