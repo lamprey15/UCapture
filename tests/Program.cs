@@ -31,7 +31,9 @@ internal static class SmokeTests {
             var canvas=Find<Canvas>(editor,c=>c.Name=="CaptureCanvas");canvas.LayoutTransform=new ScaleTransform(.5,.5);editor.UpdateLayout();
             var mask=new System.Windows.Shapes.Rectangle{Width=40,Height=40,Fill=Brushes.Black,IsHitTestVisible=false};Canvas.SetLeft(mask,20);Canvas.SetTop(mask,20);canvas.Children.Add(mask);
             var output=editor.Render();Check(output.PixelWidth==400&&output.PixelHeight==300,"zoom does not change exported resolution");
-            Check(Pixel(output,30,30).Take(3).All(b=>b==0)&&Pixel(output,200,200)[2]==255,"flattened export includes opaque mask and preserves background");
+            var masked=Pixel(output,30,30);var background=Pixel(output,200,200);
+            Console.WriteLine("Export pixel diagnostics: mask="+string.Join(",",masked)+" background="+string.Join(",",background));
+            Check(masked.Take(3).All(b=>b==0)&&masked[3]==255&&background[2]==255&&background[3]==255,"flattened export includes opaque mask and preserves background");
             FindButton(editor,"되돌리기").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Check(Pixel(editor.Render(),30,30)[2]==255,"undo removes mask from export");
             FindButton(editor,"다시 실행").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Check(Pixel(editor.Render(),30,30).Take(3).All(b=>b==0),"redo restores mask in export");
             store.UpdateAsync(latest,output).GetAwaiter().GetResult();Check(Pixel(BitmapTools.Load(latest.Path),30,30).Take(3).All(b=>b==0),"edited history persists flattened pixels");

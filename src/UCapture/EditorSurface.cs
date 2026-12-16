@@ -71,10 +71,17 @@ public sealed class EditorSurface : UserControl {
     void Redo(){if(redo.Count>0){canvas.Children.Add(redo.Pop());dirty=true;}}
 
     public BitmapSource Render(){
-        if(!canvas.IsArrangeValid){canvas.Measure(new Size(canvas.Width,canvas.Height));canvas.Arrange(new Rect(0,0,canvas.Width,canvas.Height));}canvas.UpdateLayout();
-        var visual=new DrawingVisual();
-        using(var context=visual.RenderOpen()) context.DrawRectangle(new VisualBrush(canvas){Stretch=Stretch.Fill,ViewboxUnits=BrushMappingMode.Absolute,Viewbox=new Rect(0,0,canvas.Width,canvas.Height)},null,new Rect(0,0,canvas.Width,canvas.Height));
-        var bmp=new RenderTargetBitmap((int)canvas.Width,(int)canvas.Height,96,96,PixelFormats.Pbgra32);bmp.Render(visual);bmp.Freeze();return bmp;
+        // Export in source-pixel coordinates. LayoutTransform is only a display zoom.
+        var displayTransform=canvas.LayoutTransform;
+        try {
+            canvas.LayoutTransform=Transform.Identity;
+            canvas.Measure(new Size(canvas.Width,canvas.Height));
+            canvas.Arrange(new Rect(0,0,canvas.Width,canvas.Height));
+            canvas.UpdateLayout();
+            var bmp=new RenderTargetBitmap((int)canvas.Width,(int)canvas.Height,96,96,PixelFormats.Pbgra32);
+            bmp.Render(canvas);bmp.Freeze();return bmp;
+        }
+        finally {canvas.LayoutTransform=displayTransform;canvas.InvalidateMeasure();}
     }
     async void Copy(){try{await BitmapTools.CopyAsync(Render());status.Text="클립보드에 복사했습니다. Ctrl+V로 붙여넣으세요.";}catch(Exception ex){MessageBox.Show("복사 실패: "+ex.Message);}}
     void Save(){var dialog=new Microsoft.Win32.SaveFileDialog {Filter="PNG 이미지|*.png|JPEG 이미지|*.jpg",FileName="Capture_"+DateTime.Now.ToString("yyyyMMdd_HHmmss"),InitialDirectory=Environment.GetFolderPath(Environment.SpecialFolder.MyPictures)};if(dialog.ShowDialog()!=true)return;BitmapTools.WriteImage(Render(),dialog.FileName,dialog.FilterIndex==2);status.Text="저장됨: "+dialog.FileName;}
