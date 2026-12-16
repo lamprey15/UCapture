@@ -36,7 +36,7 @@ Windows에서 Setup-and-Run.cmd를 실행하면 SDK 확인·설치와 개발용 
 
 main에 새 버전을 게시하면 GitHub Actions가 기존 기능 검사 → 앱 빌드 → 실제 exe 실행 검사 → 설치 패키지 생성 → 실제 설치·바로가기·설치된 앱 검사 순서로 진행합니다. 실패하면 Releases 게시는 중단합니다.
 
-런타임 검사는 임시 데이터 폴더를 사용합니다. scripts/ui-smoke.ps1은 테스트 중 클립보드에 이미지를 기록합니다. scripts/install-smoke.ps1은 격리된 GitHub Windows runner에서 실행합니다. 로그와 실제 WPF 창 렌더링 이미지를 검사 아티팩트로 남깁니다.
+런타임 검사는 임시 데이터 폴더를 사용합니다. scripts/ui-smoke.ps1은 테스트 중 클립보드에 이미지를 기록합니다. scripts/install-smoke.ps1은 격리된 GitHub Windows runner에서 실행합니다. 검사 결과 JSON과 로그만 GitHub 아티팩트에 보관하며 캡처 이미지는 업로드하지 않습니다.
 
 자동 검사가 실제 사용자의 모든 동작을 대체하지는 않습니다. 드래그·창 선택·혼합 배율 환경은 추가 확인 대상입니다.
 
@@ -45,3 +45,7 @@ main에 새 버전을 게시하면 GitHub Actions가 기존 기능 검사 → �
 최근 캡처와 단축키는 %LOCALAPPDATA%/UCapture에 저장됩니다. 캡처 이미지를 외부로 전송하지 않습니다. 업데이트 확인과 다운로드에는 GitHub 통신이 발생합니다.
 
 UI 설계 이미지와 실행 검증 화면을 구분합니다. 기존 UCapture-ui-preview.png는 이전 설계도이며 실행 스크린샷이 아닙니다.
+
+## 로컬 보관 원칙
+
+캡처 이미지는 현재 Windows 사용자 PC에만 보관합니다. GitHub에는 프로그램과 업데이트를 배포하며 사용자 캡처는 업로드하지 않습니다. [데이터 보관 및 클립보드 안내](PRIVACY.md)를 확인하세요.
