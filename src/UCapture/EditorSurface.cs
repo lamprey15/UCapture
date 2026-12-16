@@ -8,12 +8,12 @@ using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 namespace UCapture;
 public sealed class EditorSurface : UserControl {
-    readonly Canvas canvas; readonly Action<BitmapSource> cropped; readonly System.Collections.Generic.Stack<UIElement> redo=new(); bool dirty; public bool Dirty => dirty; public void MarkClean()=>dirty=false; readonly TextBlock status=new(); readonly TextBox text=new(){Text="설명 입력",FontSize=14,Width=160,Margin=new Thickness(4)};
+    readonly Canvas canvas; readonly BitmapSource original; Action? refreshDpi; readonly Action<BitmapSource> cropped; readonly System.Collections.Generic.Stack<UIElement> redo=new(); bool dirty; public bool Dirty => dirty; public void MarkClean()=>dirty=false; readonly TextBlock status=new(); readonly TextBox text=new(){Text="설명 입력",FontSize=14,Width=160,Margin=new Thickness(4)};
     readonly ComboBox colors=new(){FontSize=14,Width=90,Margin=new Thickness(4)};
     readonly Slider size=new(){Minimum=1,Maximum=16,Value=3,Width=75,Margin=new Thickness(6)};
     string tool="사각형";Point start;UIElement? active;Polyline? pen;int number=1;
     public EditorSurface(BitmapSource image, Action<BitmapSource> cropped) {
-        this.cropped=cropped; Background=Ui.CanvasBackground;
+        this.cropped=cropped; original=BitmapTools.Detach(image); Background=Ui.CanvasBackground; UseLayoutRounding=true; SnapsToDevicePixels=true;
         var root=new DockPanel();Content=root;
         var ribbon=new StackPanel {Background=Brushes.White};DockPanel.SetDock(ribbon,Dock.Top);root.Children.Add(ribbon);
         var commandRow=new DockPanel {Margin=new Thickness(8,6,8,2)};ribbon.Children.Add(commandRow);
@@ -30,13 +30,22 @@ public sealed class EditorSurface : UserControl {
         Ui.Tool(actions,"복사","복사",Copy);var saveButton=Ui.Tool(actions,"저장","저장",Save);saveButton.Background=Ui.Accent;saveButton.Foreground=Brushes.White;saveButton.BorderBrush=Ui.Accent;
         status.Text=$"{image.PixelWidth} × {image.PixelHeight} · 드래그해서 표시하세요. 가림은 불투명 검정으로 저장됩니다.";status.FontSize=12;status.Foreground=Ui.Muted;status.Margin=new Thickness(12,6,12,6);DockPanel.SetDock(status,Dock.Bottom);root.Children.Add(status);
         canvas=new Canvas {Name="CaptureCanvas",Width=image.PixelWidth,Height=image.PixelHeight,Background=Brushes.White,ClipToBounds=true};
-        canvas.Children.Add(new System.Windows.Controls.Image {Source=image,Width=image.PixelWidth,Height=image.PixelHeight,Stretch=Stretch.Fill});
-        var zoom=new ComboBox {Width=80,Margin=new Thickness(4),ItemsSource=new[]{"25%","50%","75%","100%","125%","150%","200%"},SelectedIndex=3};
-        zoom.SelectionChanged+=(_,_)=>{double factor=new[]{.25,.5,.75,1,1.25,1.5,2}[zoom.SelectedIndex];canvas.LayoutTransform=new ScaleTransform(factor,factor);};options.Children.Add(zoom);
+        var preview=new System.Windows.Controls.Image {Source=original,Width=image.PixelWidth,Height=image.PixelHeight,Stretch=Stretch.Fill,SnapsToDevicePixels=true};
+        RenderOptions.SetBitmapScalingMode(preview,BitmapScalingMode.NearestNeighbor);canvas.Children.Add(preview);
+        var zoom=new ComboBox {Name="ImageZoom",Width=80,Margin=new Thickness(4),ItemsSource=new[]{"25%","50%","75%","100%","125%","150%","200%"},SelectedIndex=3};
+        void ApplyZoom(){
+            int index=zoom.SelectedIndex;if(index<0||index>=7)return;
+            double factor=new[]{.25,.5,.75,1,1.25,1.5,2}[index];var dpi=VisualTreeHelper.GetDpi(this);
+            canvas.LayoutTransform=new ScaleTransform(factor/dpi.DpiScaleX,factor/dpi.DpiScaleY);
+        }
+        zoom.SelectionChanged+=(_,_)=>ApplyZoom();Loaded+=(_,_)=>ApplyZoom();refreshDpi=ApplyZoom;options.Children.Add(zoom);
+        // Closed selectors should not change tool properties when the user scrolls.
+        foreach(var selector in new[]{zoom,colors})selector.PreviewMouseWheel+=(_,e)=>{if(!selector.IsDropDownOpen)e.Handled=true;};
         root.Children.Add(new ScrollViewer {Content=canvas,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Padding=new Thickness(24),HorizontalContentAlignment=HorizontalAlignment.Center,VerticalContentAlignment=VerticalAlignment.Center});
         canvas.MouseLeftButtonDown+=Down;canvas.MouseMove+=Move;canvas.MouseLeftButtonUp+=Up;
         PreviewKeyDown+=(_,e)=>{if(Keyboard.Modifiers==ModifierKeys.Control && !text.IsKeyboardFocusWithin){if(e.Key==Key.Z){Undo();e.Handled=true;}if(e.Key==Key.Y){Redo();e.Handled=true;}if(e.Key==Key.C){Copy();e.Handled=true;}if(e.Key==Key.S){Save();e.Handled=true;}}if(e.Key==Key.Escape&&active!=null){canvas.Children.Remove(active);active=null;canvas.ReleaseMouseCapture();}};
     }
+    protected override void OnDpiChanged(DpiScale oldDpi,DpiScale newDpi){base.OnDpiChanged(oldDpi,newDpi);refreshDpi?.Invoke();}
     Brush Ink=>colors.SelectedIndex switch {1=>Brushes.DodgerBlue,2=>Brushes.ForestGreen,3=>Brushes.Black,4=>Brushes.White,_=>Brushes.Crimson};
     void Down(object sender,MouseButtonEventArgs e) {
         start=Bounded(e.GetPosition(canvas)); dirty=true;redo.Clear();
@@ -71,8 +80,9 @@ public sealed class EditorSurface : UserControl {
     void Redo(){if(redo.Count>0){canvas.Children.Add(redo.Pop());dirty=true;}}
 
     public BitmapSource Render(){
+        if(canvas.Children.Count==1)return original;
         // Compose from document elements, independently of viewport clipping and zoom.
-        var visual=new DrawingVisual();
+        var visual=new DrawingVisual();RenderOptions.SetBitmapScalingMode(visual,BitmapScalingMode.NearestNeighbor);
         using(var dc=visual.RenderOpen()) {
             dc.PushClip(new RectangleGeometry(new Rect(0,0,canvas.Width,canvas.Height)));
             dc.DrawRectangle(Brushes.White,null,new Rect(0,0,canvas.Width,canvas.Height));
@@ -101,6 +111,6 @@ public sealed class EditorSurface : UserControl {
     static FormattedText FormatText(TextBlock label)=>new(label.Text,System.Globalization.CultureInfo.CurrentCulture,label.FlowDirection,new Typeface(label.FontFamily,label.FontStyle,label.FontWeight,label.FontStretch),label.FontSize,label.Foreground,1);
     static void DrawText(DrawingContext dc,TextBlock label,Point position)=>dc.DrawText(FormatText(label),position);
 
-    async void Copy(){try{await BitmapTools.CopyAsync(Render());status.Text="클립보드에 복사했습니다. Ctrl+V로 붙여넣으세요.";}catch(Exception ex){MessageBox.Show("복사 실패: "+ex.Message);}}
-    void Save(){var dialog=new Microsoft.Win32.SaveFileDialog {Filter="PNG 이미지|*.png|JPEG 이미지|*.jpg",FileName="Capture_"+DateTime.Now.ToString("yyyyMMdd_HHmmss"),InitialDirectory=Environment.GetFolderPath(Environment.SpecialFolder.MyPictures)};if(dialog.ShowDialog()!=true)return;BitmapTools.WriteImage(Render(),dialog.FileName,dialog.FilterIndex==2);status.Text="저장됨: "+dialog.FileName;}
+    async void Copy(){try{await BitmapTools.CopyAsync(Render());status.Text="클립보드에 복사했습니다. Ctrl+V로 붙여넣으세요.";}catch(Exception ex){status.Text="복사하지 못했습니다. 잠시 후 다시 시도하세요.";System.Diagnostics.Trace.WriteLine(ex);}}
+    void Save(){var dialog=new Microsoft.Win32.SaveFileDialog {Filter="PNG 이미지|*.png|JPEG 이미지|*.jpg",FileName="Capture_"+DateTime.Now.ToString("yyyyMMdd_HHmmss"),InitialDirectory=Environment.GetFolderPath(Environment.SpecialFolder.MyPictures)};if(dialog.ShowDialog()!=true)return;try{BitmapTools.WriteImage(Render(),dialog.FileName,dialog.FilterIndex==2);status.Text="저장됨: "+dialog.FileName;}catch(Exception ex){status.Text="저장하지 못했습니다. 저장 위치와 권한을 확인하세요.";System.Diagnostics.Trace.WriteLine(ex);}}
 }

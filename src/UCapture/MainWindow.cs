@@ -83,6 +83,7 @@ public sealed class MainWindow : Window {
     void RefreshHotkeyLabels(){newCaptureButton.ToolTip=hotkeys==null?"새 캡처":string.Join("\n",hotkeys.Current.Select(key=>ModeLabel(key.Mode)+": "+key));}
     IntPtr Hook(IntPtr h,int msg,IntPtr w,IntPtr l,ref bool handled){int id=w.ToInt32();if(msg==0x312&&id>=100&&id<=102){handled=true;if(settings==null)Capture((CaptureMode)(id-100));}return IntPtr.Zero;}
     void ShowResults(){if(working)return;launcher.Hide();Show();WindowState=WindowState.Normal;Activate();}
+    internal void ShowOperationError(){status.Text="작업을 완료하지 못했습니다. 다시 시도하세요. 오류 기록은 이 PC에만 보관됩니다.";}
     void ShowEmpty(){editor=null;current=null;documentHost.Content=new TextBlock{Text="캡처할 화면을 선택하세요\n\n영역 · 전체 화면 · 창\n\n최근 캡처는 오른쪽에서 다시 열 수 있습니다.",TextAlignment=TextAlignment.Center,FontSize=21,Foreground=Brushes.SlateGray,VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center};}
     void ShowSettings(){if(working||hotkeys==null)return;if(settings!=null){settings.Activate();return;}launcher.Hide();Show();settings=new SettingsWindow(hotkeys){Owner=this};hotkeys.Suspend();try{settings.ShowDialog();}finally{settings=null;if(!hotkeys.Resume(out var error))MessageBox.Show(this,error,"단축키 재등록");RefreshHotkeyLabels();}}
     async Task FlushAsync(){if(current!=null&&editor?.Dirty==true){await history.UpdateAsync(current,editor.Render());editor.MarkClean();list.Items.Refresh();}}

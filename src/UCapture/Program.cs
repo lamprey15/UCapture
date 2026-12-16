@@ -22,8 +22,13 @@ public static class Program
             string output=index>=0&&index+1<args.Length?args[index+1]:Path.Combine(Environment.CurrentDirectory,"validation","runtime");
             return RuntimeSmoke.Run(app,output);
         }
-        app.DispatcherUnhandledException+=(_,e)=>{MessageBox.Show(e.Exception.Message,"u캡처 · 작업 실패");e.Handled=true;};
-        app.Run(new MainWindow());
+        var main=new MainWindow();
+        app.DispatcherUnhandledException+=(_,e)=>{
+            // Keep recoverable UI failures inline; diagnostic text stays on this PC.
+            try{Directory.CreateDirectory(HistoryStore.DataRoot);File.WriteAllText(Path.Combine(HistoryStore.DataRoot,"last-error.log"),DateTimeOffset.Now+"\n"+e.Exception);}catch{}
+            main.ShowOperationError();e.Handled=true;
+        };
+        app.Run(main);
         return 0;
     }
 }
