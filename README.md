@@ -2,7 +2,7 @@
 
 Windows에서 영역·전체 화면·창을 캡처하고 화살표·텍스트로 설명을 붙이는 도구입니다. 밝은 Windows 기본형 A안 디자인을 적용했습니다.
 
-**첫 설치파일은 Windows 검증 작업을 진행한 뒤 게시합니다. 현재는 소스와 검사 구성이 공개된 단계입니다.**
+**0.5.0 설치파일을 게시했습니다. Windows 자동 환경에서 빌드·기능·앱 실행·설치·바로가기 검사를 통과했습니다.**
 
 ## 기능
 
@@ -16,7 +16,13 @@ Windows에서 영역·전체 화면·창을 캡처하고 화살표·텍스트로
 
 ## 설치
 
-검사에 통과한 설치파일을 [GitHub Releases](https://github.com/lamprey15/UCapture/releases)에 게시할 예정입니다. 첫 설치 이후에는 앱에서 패치를 확인합니다.
+[Windows x64 설치파일 다운로드](https://github.com/lamprey15/UCapture/releases/download/v0.5.0/lamprey15.UCapture-win-Setup.exe) → 설치 → 바탕화면의 u캡처 아이콘을 실행하세요. SDK 설치나 Setup-and-Run.cmd 실행은 필요하지 않습니다.
+
+기본 단축키는 영역 Ctrl+Shift+2, 전체 화면 Ctrl+Shift+3, 창 Ctrl+Shift+4입니다. 앱이 실행된 상태에서 동작하며 단축키 설정에서 변경할 수 있습니다.
+
+[배포 페이지](https://github.com/lamprey15/UCapture/releases/tag/v0.5.0) · [성공한 검증 작업](https://github.com/lamprey15/UCapture/actions/runs/49683153917)
+
+설치형 앱은 패치를 확인·다운로드하고 재시작해 적용하도록 구현했습니다. 첫 릴리스이므로 두 버전 사이 실제 업데이트 검증은 아직 완료하지 않았습니다.
 
 Windows 10/11 x64를 대상으로 합니다. Windows 로그인 시 자동 실행은 아직 포함하지 않았습니다.
 
