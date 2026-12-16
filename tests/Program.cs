@@ -11,6 +11,7 @@ internal static class SmokeTests {
     static void Check(bool value,string message){if(!value)throw new Exception(message);Console.WriteLine("PASS "+message);}
     [STAThread] static int Main(){
         string directory=Path.Combine(Path.GetTempPath(),"UCapture-test-"+Guid.NewGuid().ToString("N"));
+        Window? host=null;
         try {
             Check(CaptureGeometry.Selection(20,30,-50,-60,new Drawing.Rectangle(-1920,-1080,3840,2160))==new Drawing.Rectangle(-50,-60,70,90),"reverse drag across negative monitor coordinates");
             Check(CaptureGeometry.Selection(-3000,-3000,4000,4000,new Drawing.Rectangle(-1920,0,3840,1080))==new Drawing.Rectangle(-1920,0,3840,1080),"selection clipped to virtual desktop");
@@ -27,7 +28,11 @@ internal static class SmokeTests {
             var latest=store.Entries[0];Check(latest.Thumbnail.PixelWidth<=200,"thumbnails limited to 200 pixels wide");
             var restored=new HistoryStore(directory);restored.LoadAsync().GetAwaiter().GetResult();Check(restored.Entries.Count==30&&restored.Entries[0].Id==latest.Id,"restart restores newest-first history");
             var detached=BitmapTools.Detach(new CroppedBitmap(image,new Int32Rect(10,20,30,40)));Check(detached.PixelWidth==30&&detached.PixelHeight==40&&detached.DpiX==96,"cropped bitmap detached and normalized");
-            var editor=new EditorSurface(image,_=>{});editor.Measure(new Size(900,700));editor.Arrange(new Rect(0,0,900,700));editor.UpdateLayout();
+            var editor=new EditorSurface(image,_=>{});
+            host=new Window{Content=editor,Width=900,Height=700,ShowInTaskbar=false,Title="uCapture export validation"};host.Show();host.UpdateLayout();
+            host.Dispatcher.Invoke(()=>{},System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            System.Threading.SynchronizationContext.SetSynchronizationContext(null);
+            Check(editor.IsVisible,"editor is hosted in a visible Windows surface");
             var canvas=Find<Canvas>(editor,c=>c.Name=="CaptureCanvas");canvas.LayoutTransform=new ScaleTransform(.5,.5);editor.UpdateLayout();
             var mask=new System.Windows.Shapes.Rectangle{Width=40,Height=40,Fill=Brushes.Black,IsHitTestVisible=false};Canvas.SetLeft(mask,20);Canvas.SetTop(mask,20);canvas.Children.Add(mask);
             var output=editor.Render();Check(output.PixelWidth==400&&output.PixelHeight==300,"zoom does not change exported resolution");
@@ -40,7 +45,7 @@ internal static class SmokeTests {
             File.WriteAllText(Path.Combine(directory,"ZZZZ_corrupt.png"),"invalid image");var corrupt=new HistoryStore(directory);corrupt.LoadAsync().GetAwaiter().GetResult();Check(corrupt.Entries.Count==30,"corrupt history does not block valid captures");
             store.ClearAsync().GetAwaiter().GetResult();Check(store.Entries.Count==0&&Directory.GetFiles(directory,"*.png").Length==1,"clear deletes known history files");
             Console.WriteLine("All smoke tests passed.");return 0;
-        }catch(Exception ex){Console.Error.WriteLine(ex);return 1;}finally{if(Directory.Exists(directory))Directory.Delete(directory,true);}
+        }catch(Exception ex){Console.Error.WriteLine(ex);return 1;}finally{host?.Close();if(Directory.Exists(directory))Directory.Delete(directory,true);}
     }
     static byte[] Pixel(BitmapSource image,int x,int y){var c=new FormatConvertedBitmap(image,PixelFormats.Bgra32,null,0);byte[] p=new byte[4];c.CopyPixels(new Int32Rect(x,y,1,1),p,4,0);return p;}
     static T Find<T>(DependencyObject root,Func<T,bool>? predicate=null) where T:DependencyObject {if(root is T value&&(predicate==null||predicate(value)))return value;for(int i=0;i<VisualTreeHelper.GetChildrenCount(root);i++){try{return Find<T>(VisualTreeHelper.GetChild(root,i),predicate);}catch(InvalidOperationException){}}throw new InvalidOperationException(typeof(T).Name);}
