@@ -21,19 +21,49 @@ $exe = Join-Path $installRoot 'current\UCapture.exe'
 if (-not (Test-Path $exe)) { throw 'Installed executable was not found.' }
 $desktop = [Environment]::GetFolderPath('DesktopDirectory')
 $programs = [Environment]::GetFolderPath('Programs')
-$shell = New-Object -ComObject WScript.Shell
-$files = New-Object -ComObject Scripting.FileSystemObject
-# Shell links expand 8.3 user names; compare both existing paths in short form.
-$shortRoot = $files.GetFolder($installRoot).ShortPath.TrimEnd([char]92) + [char]92
+# Use the Unicode shell-link API; WScript.Shell can return an empty path
+# when a shortcut target contains characters outside the runner's ANSI code page.
+Add-Type -TypeDefinition @'
+using System;
+using System.Text;
+using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.ComTypes;
+public static class UCaptureShellLink {
+    [ComImport, Guid("00021401-0000-0000-C000-000000000046")] class ShellLink {}
+    [ComImport, Guid("000214F9-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IShellLinkW {
+        void GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder path, int capacity, IntPtr data, uint flags);
+    }
+    [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
+    static extern uint GetLongPathName(string path, StringBuilder buffer, uint length);
+    public static string Target(string path) {
+        object link=new ShellLink();
+        try {
+            ((IPersistFile)link).Load(path,0);
+            var value=new StringBuilder(32768);
+            ((IShellLinkW)link).GetPath(value,value.Capacity,IntPtr.Zero,0);
+            return value.ToString();
+        } finally { Marshal.FinalReleaseComObject(link); }
+    }
+    public static string Canonical(string path) {
+        var value=new StringBuilder(32768);
+        uint length=GetLongPathName(path,value,(uint)value.Capacity);
+        if(length==0 || length>=value.Capacity)throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+        return value.ToString();
+    }
+}
+'@
+$canonicalRoot = [UCaptureShellLink]::Canonical($installRoot).TrimEnd([char]92) + [char]92
 foreach ($folder in @($desktop, $programs)) {
     $path = Join-Path $folder 'u캡처.lnk'
     if (-not (Test-Path $path)) { throw "Installer did not create shortcut: $path" }
-    $link = $shell.CreateShortcut($path)
-    if (-not (Test-Path -LiteralPath $link.TargetPath -PathType Leaf)) { throw "Shortcut target does not exist: $($link.TargetPath)" }
-    $shortTarget = $files.GetFile($link.TargetPath).ShortPath
-    Write-Host "Verified shortcut target: $($link.TargetPath)"
-    if (-not $shortTarget.StartsWith($shortRoot, [StringComparison]::OrdinalIgnoreCase)) {
-        throw "Shortcut points outside the test installation: $path"
+    Copy-Item -LiteralPath $path -Destination (Join-Path $report ((Split-Path $folder -Leaf) + '.lnk'))
+    $target = [UCaptureShellLink]::Target($path)
+    Write-Host "Shortcut target: $target"
+    if (-not (Test-Path -LiteralPath $target -PathType Leaf)) { throw "Shortcut target does not exist: $target" }
+    $canonicalTarget = [UCaptureShellLink]::Canonical($target)
+    if (-not $canonicalTarget.StartsWith($canonicalRoot, [StringComparison]::OrdinalIgnoreCase)) {
+        throw "Shortcut points outside the test installation: $path -> $target"
     }
 }
 @{ Install = 'passed'; DesktopShortcut = 'passed'; StartMenuShortcut = 'passed' } |
