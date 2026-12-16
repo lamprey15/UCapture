@@ -100,19 +100,7 @@ public sealed class MainWindow : Window {
         if(working)return;Working=true;bool wasVisible=IsVisible,launcherVisible=launcher.IsVisible;var previousState=WindowState;
         try{
             await FlushAsync();Hide();launcher.Hide();await Task.Delay(90);
-            // Relaunch the real executable while the first instance is hidden.
-        Hide();
-        var launch=new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!){UseShellExecute=false};
-        launch.ArgumentList.Add("--smoke-test");launch.ArgumentList.Add("--smoke-output");launch.ArgumentList.Add(output);
-        using(var second=System.Diagnostics.Process.Start(launch)??throw new InvalidOperationException("Second launch failed.")){
-            using var timeout=new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(15));
-            try{await second.WaitForExitAsync(timeout.Token);}catch(OperationCanceledException){second.Kill();throw new InvalidOperationException("Second launch did not exit.");}
-            if(second.ExitCode!=0)throw new InvalidOperationException("Second launch failed.");
-        }
-        for(int attempt=0;attempt<50&&!launcher.IsVisible;attempt++)await Task.Delay(100);
-        if(!launcher.IsVisible)throw new InvalidOperationException("Second launch did not reveal the existing launcher.");
-        results["SecondLaunchActivation"]="passed";launcher.Hide();
-        var bounds=Forms.SystemInformation.VirtualScreen;var targets=mode==CaptureMode.Window?Native.Windows():new System.Collections.Generic.List<WindowTarget>();
+            var bounds=Forms.SystemInformation.VirtualScreen;var targets=mode==CaptureMode.Window?Native.Windows():new System.Collections.Generic.List<WindowTarget>();
             var screenshot=await Task.Run(()=>Native.Snapshot(bounds));BitmapSource? image=screenshot;
             if(mode!=CaptureMode.FullScreen){var overlay=new SelectionWindow(screenshot,bounds,mode,targets);image=overlay.ShowDialog()==true?overlay.Result:null;}
             if(image!=null)await AddAsync(image);else if(wasVisible){Show();WindowState=previousState;}else if(launcherVisible)launcher.Show();
