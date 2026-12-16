@@ -13,6 +13,11 @@ internal static class SmokeTests {
         string directory=Path.Combine(Path.GetTempPath(),"UCapture-test-"+Guid.NewGuid().ToString("N"));
         Window? host=null;
         try {
+            Check(!Native.TryCaptureHotkey(0x020A,new IntPtr(long.MaxValue),out _),"64 bit wheel message does not overflow or trigger capture");
+            Check(!Native.TryCaptureHotkey(0x312,new IntPtr(long.MaxValue),out _),"invalid 64 bit hotkey identifier is ignored");
+            Check(Native.TryCaptureHotkey(0x312,new IntPtr(101),out var mode)&&mode==CaptureMode.FullScreen,"valid hotkey still routes to capture mode");
+            Check(Native.ResultWindowSize(10,10,new Drawing.Size(1920,1080),1,1)==new Drawing.Size(1000,540),"tiny capture retains usable minimum result window");
+            var fit=Native.ResultWindowSize(8000,6000,new Drawing.Size(1920,1080),1.5,1.5);Check(fit.Width<=1920&&fit.Height<=1080,"large capture window fits monitor work area");
             Check(CaptureGeometry.Selection(20,30,-50,-60,new Drawing.Rectangle(-1920,-1080,3840,2160))==new Drawing.Rectangle(-50,-60,70,90),"reverse drag across negative monitor coordinates");
             Check(CaptureGeometry.Selection(-3000,-3000,4000,4000,new Drawing.Rectangle(-1920,0,3840,1080))==new Drawing.Rectangle(-1920,0,3840,1080),"selection clipped to virtual desktop");
             Check(HotkeyManager.Validate(HotkeySpec.Defaults())==null,"default keys valid");
@@ -25,6 +30,14 @@ internal static class SmokeTests {
             var store=new HistoryStore(directory);
             for(int i=0;i<35;i++)store.AddAsync(image).GetAwaiter().GetResult();
             Check(store.Entries.Count==30&&Directory.GetFiles(directory,"*.png").Length==30,"35 captures retain exactly latest 30 files and entries");
+            store.Entries[0].IsChecked=true;store.Entries[1].IsChecked=true;
+            string exports=Path.Combine(directory,"exports");var batch=store.ExportCheckedAsync(exports).GetAwaiter().GetResult();
+            Check(batch.Saved==2&&batch.Failed==0&&Directory.GetFiles(exports).Length==2,"batch export saves only checked captures");
+            string originalExport=Path.Combine(exports,Path.GetFileName(store.Entries[0].Path));Check(File.ReadAllBytes(originalExport).SequenceEqual(File.ReadAllBytes(store.Entries[0].Path)),"batch export retains original PNG bytes");
+            var repeat=store.ExportCheckedAsync(exports).GetAwaiter().GetResult();Check(repeat.Saved==2&&Directory.GetFiles(exports).Length==4,"repeated export does not overwrite existing files");
+            using(var lockedSource=File.Open(store.Entries[0].Path,FileMode.Open,FileAccess.ReadWrite,FileShare.None)){
+                var partial=store.ExportCheckedAsync(exports).GetAwaiter().GetResult();Check(partial.Saved==1&&partial.Failed==1,"batch export reports partial failure and continues");
+            }
             var latest=store.Entries[0];Check(latest.Thumbnail.PixelWidth<=200,"thumbnails limited to 200 pixels wide");
             var restored=new HistoryStore(directory);restored.LoadAsync().GetAwaiter().GetResult();Check(restored.Entries.Count==30&&restored.Entries[0].Id==latest.Id,"restart restores newest-first history");
             var detached=BitmapTools.Detach(new CroppedBitmap(image,new Int32Rect(10,20,30,40)));Check(detached.PixelWidth==30&&detached.PixelHeight==40&&detached.DpiX==96,"cropped bitmap detached and normalized");
@@ -33,6 +46,7 @@ internal static class SmokeTests {
             host.Dispatcher.Invoke(()=>{},System.Windows.Threading.DispatcherPriority.ApplicationIdle);
             System.Threading.SynchronizationContext.SetSynchronizationContext(null);
             Check(editor.IsVisible,"editor is hosted in a visible Windows surface");
+            var toolbarRows=Find<StackPanel>(editor,p=>p.Name=="EditorToolbar");Check(toolbarRows.Children.Count==2,"editor toolbar stays in two fixed rows");
             var zoom=Find<ComboBox>(editor,c=>c.Name=="ImageZoom");
             zoom.SelectedIndex=-1;zoom.SelectedIndex=3;
             Check(editor.Render().PixelWidth==400,"empty zoom selection recovers without exception");

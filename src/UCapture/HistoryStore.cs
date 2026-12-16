@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using System.Windows.Media.Imaging;
 namespace UCapture;
 internal sealed class CaptureEntry {
+    public bool IsChecked {get;set;}
     public string Id {get;init;}="";
     public string Label {get;init;}="";
     public string Path {get;init;}="";
@@ -48,6 +49,26 @@ internal sealed class HistoryStore {
         var thumb=BitmapTools.Thumbnail(image);entry.Thumbnail=thumb;
     }
     internal async Task RemoveAsync(CaptureEntry entry){await Task.Run(()=>File.Delete(entry.Path));Entries.Remove(entry);}
+    internal async Task<(int Saved,int Failed)> ExportCheckedAsync(string folder){
+        var selected=Entries.Where(e=>e.IsChecked).ToArray();Directory.CreateDirectory(folder);
+        return await Task.Run(()=>{
+            int saved=0,failed=0;
+            foreach(var entry in selected){
+                string? created=null;
+                try{
+                    using var source=File.OpenRead(entry.Path);
+                    string stem=Path.GetFileNameWithoutExtension(entry.Path);int suffix=0;
+                    while(true){
+                        string target=Path.Combine(folder,stem+(suffix==0?"":"_"+suffix)+".png");
+                        FileStream destination;
+                        try{destination=new FileStream(target,FileMode.CreateNew,FileAccess.Write,FileShare.None);}catch(IOException)when(File.Exists(target)){suffix++;continue;}
+                        created=target;using(destination)source.CopyTo(destination);saved++;break;
+                    }
+                }catch{failed++;if(created!=null)try{File.Delete(created);}catch{}}
+            }
+            return(saved,failed);
+        });
+    }
     internal async Task ClearAsync(){
         // Include unreadable images and interrupted writes, not just loaded entries.
         var failures=new System.Collections.Generic.List<Exception>();

@@ -27,7 +27,7 @@ public sealed class MainWindow : Window {
     readonly TextBlock updateStatus=new(){VerticalAlignment=VerticalAlignment.Center,Foreground=Ui.Accent};
     readonly Button restartUpdate=new(){Content="업데이트 후 재시작",Visibility=Visibility.Collapsed,Margin=new Thickness(10,0,0,0)};
     public MainWindow(){
-        Icon=Brand.WindowIcon;Title="u캡처 · 캡처 결과";Width=1440;Height=900;MinWidth=1000;MinHeight=600;WindowStartupLocation=WindowStartupLocation.CenterScreen;
+        Icon=Brand.WindowIcon;Title="u캡처 · 캡처 결과";Width=1440;Height=900;MinWidth=600;MinHeight=400;WindowStartupLocation=WindowStartupLocation.CenterScreen;
         FontFamily=Ui.AppFont;Background=new SolidColorBrush(Color.FromRgb(242,245,250));
         var root=new DockPanel();Content=root;
         var header=new DockPanel{Background=Brushes.White,LastChildFill=false,Margin=new Thickness(0,0,0,1)};DockPanel.SetDock(header,Dock.Top);root.Children.Add(header);
@@ -40,16 +40,19 @@ public sealed class MainWindow : Window {
         restartUpdate.Click+=async(_,_)=>await ApplyUpdateAsync();
         var footer=new Border{Background=Brushes.White,Padding=new Thickness(14,8,14,8),Child=footerContent};DockPanel.SetDock(footer,Dock.Bottom);root.Children.Add(footer);
         status.Text="최근 캡처를 불러오는 중…";
-        var side=new DockPanel{Width=300,Background=Brushes.White,Margin=new Thickness(1,0,0,0)};DockPanel.SetDock(side,Dock.Right);root.Children.Add(side);
+        var side=new DockPanel{Width=270,Background=Brushes.White,Margin=new Thickness(1,0,0,0)};DockPanel.SetDock(side,Dock.Right);root.Children.Add(side);
         var title=new StackPanel{Margin=new Thickness(14)};DockPanel.SetDock(title,Dock.Top);side.Children.Add(title);
         title.Children.Add(new TextBlock{Text="최근 캡처",FontSize=17,FontWeight=FontWeights.Bold});count.Margin=new Thickness(0,5,0,0);title.Children.Add(count);
         var actions=new WrapPanel{Margin=new Thickness(8)};DockPanel.SetDock(actions,Dock.Bottom);side.Children.Add(actions);
-        Ui.Tool(actions,"선택 삭제","delete",DeleteSelected);Ui.Add(actions,"모두 삭제",ClearHistory);
+        var export=Ui.Tool(actions,"체크한 이미지 저장","save",ExportChecked);export.Background=Ui.Accent;export.Foreground=Brushes.White;
+        Ui.Add(actions,"전체 선택/해제",()=>{bool check=history.Entries.Any(e=>!e.IsChecked);foreach(var entry in history.Entries)entry.IsChecked=check;list.Items.Refresh();});
+        Ui.Tool(actions,"현재 삭제","delete",DeleteSelected);Ui.Add(actions,"모두 삭제",ClearHistory);
         list.BorderThickness=new Thickness(0);list.ItemContainerStyle=Ui.HistoryCardStyle();list.ItemsSource=history.Entries;list.Margin=new Thickness(8,0,8,0);
         VirtualizingPanel.SetIsVirtualizing(list,true);VirtualizingPanel.SetVirtualizationMode(list,VirtualizationMode.Recycling);ScrollViewer.SetCanContentScroll(list,true);
         var template=new DataTemplate(typeof(CaptureEntry));
-        var card=new FrameworkElementFactory(typeof(StackPanel));card.SetValue(StackPanel.OrientationProperty,Orientation.Horizontal);card.SetValue(FrameworkElement.WidthProperty,266.0);card.SetValue(FrameworkElement.MarginProperty,new Thickness(8));
-        var picture=new FrameworkElementFactory(typeof(System.Windows.Controls.Image));picture.SetBinding(System.Windows.Controls.Image.SourceProperty,new Binding(nameof(CaptureEntry.Thumbnail)));picture.SetValue(FrameworkElement.WidthProperty,136.0);picture.SetValue(FrameworkElement.HeightProperty,82.0);picture.SetValue(System.Windows.Controls.Image.StretchProperty,Stretch.Uniform);card.AppendChild(picture);
+        var card=new FrameworkElementFactory(typeof(StackPanel));card.SetValue(StackPanel.OrientationProperty,Orientation.Horizontal);card.SetValue(FrameworkElement.WidthProperty,236.0);card.SetValue(FrameworkElement.MarginProperty,new Thickness(8));
+        var checkBox=new FrameworkElementFactory(typeof(CheckBox));checkBox.SetBinding(CheckBox.IsCheckedProperty,new Binding(nameof(CaptureEntry.IsChecked)){Mode=BindingMode.TwoWay,UpdateSourceTrigger=UpdateSourceTrigger.PropertyChanged});checkBox.SetValue(FrameworkElement.VerticalAlignmentProperty,VerticalAlignment.Center);checkBox.SetValue(FrameworkElement.MarginProperty,new Thickness(0,0,8,0));checkBox.SetValue(FrameworkElement.ToolTipProperty,"이 이미지를 일괄 저장에 포함");card.AppendChild(checkBox);
+        var picture=new FrameworkElementFactory(typeof(System.Windows.Controls.Image));picture.SetBinding(System.Windows.Controls.Image.SourceProperty,new Binding(nameof(CaptureEntry.Thumbnail)));picture.SetValue(FrameworkElement.WidthProperty,104.0);picture.SetValue(FrameworkElement.HeightProperty,70.0);picture.SetValue(System.Windows.Controls.Image.StretchProperty,Stretch.Uniform);card.AppendChild(picture);
         var metadata=new FrameworkElementFactory(typeof(StackPanel));metadata.SetValue(FrameworkElement.MarginProperty,new Thickness(12,0,0,0));metadata.SetValue(FrameworkElement.VerticalAlignmentProperty,VerticalAlignment.Center);
         var caption=new FrameworkElementFactory(typeof(TextBlock));caption.SetBinding(TextBlock.TextProperty,new Binding(nameof(CaptureEntry.DisplayTime)));caption.SetValue(TextBlock.FontSizeProperty,14.0);metadata.AppendChild(caption);
         var dimensions=new FrameworkElementFactory(typeof(TextBlock));dimensions.SetBinding(TextBlock.TextProperty,new Binding(nameof(CaptureEntry.Dimensions)));dimensions.SetValue(TextBlock.FontSizeProperty,12.0);dimensions.SetValue(TextBlock.ForegroundProperty,Ui.Muted);dimensions.SetValue(FrameworkElement.MarginProperty,new Thickness(0,5,0,0));metadata.AppendChild(dimensions);card.AppendChild(metadata);template.VisualTree=card;list.ItemTemplate=template;
@@ -81,7 +84,8 @@ public sealed class MainWindow : Window {
     internal static string ModeLabel(CaptureMode mode)=>mode switch{CaptureMode.Region=>"영역 캡처",CaptureMode.FullScreen=>"전체 화면",_=>"창 캡처"};
     void UpdateCount()=>count.Text=$"{history.Entries.Count} / {HistoryStore.Limit}개 · 최신순";
     void RefreshHotkeyLabels(){newCaptureButton.ToolTip=hotkeys==null?"새 캡처":string.Join("\n",hotkeys.Current.Select(key=>ModeLabel(key.Mode)+": "+key));}
-    IntPtr Hook(IntPtr h,int msg,IntPtr w,IntPtr l,ref bool handled){int id=w.ToInt32();if(msg==0x312&&id>=100&&id<=102){handled=true;if(settings==null)Capture((CaptureMode)(id-100));}return IntPtr.Zero;}
+    IntPtr Hook(IntPtr h,int msg,IntPtr w,IntPtr l,ref bool handled){if(Native.TryCaptureHotkey(msg,w,out var mode)){handled=true;if(settings==null)Capture(mode);}return IntPtr.Zero;}
+
     internal async void RequestActivation(){
         await Initialization;
         if(quitting||working)return;
@@ -95,7 +99,21 @@ public sealed class MainWindow : Window {
     async Task FlushAsync(){if(current!=null&&editor?.Dirty==true){await history.UpdateAsync(current,editor.Render());editor.MarkClean();list.Items.Refresh();}}
     async Task DisplayAsync(CaptureEntry entry){var image=await Task.Run(()=>BitmapTools.Load(entry.Path));editor=new EditorSurface(image,CropResult);current=entry;documentHost.Content=editor;syncSelection=true;list.SelectedItem=entry;list.ScrollIntoView(entry);syncSelection=false;status.Text=$"{entry.Label} · {image.PixelWidth} × {image.PixelHeight} px · 최근 캡처는 이 PC에 보관됩니다.";}
     async Task SelectAsync(CaptureEntry entry){if(entry==current)return;Working=true;try{await FlushAsync();await DisplayAsync(entry);}catch(Exception ex){syncSelection=true;list.SelectedItem=current;syncSelection=false;MessageBox.Show(this,"캡처 열기 실패: "+ex.Message);}finally{Working=false;}}
-    async Task AddAsync(BitmapSource image){var entry=await history.AddAsync(image);await DisplayAsync(entry);if(history.Warning!=null)status.Text=history.Warning;Show();WindowState=WindowState.Normal;Activate();}
+    async Task AddAsync(BitmapSource image){var entry=await history.AddAsync(image);await DisplayAsync(entry);if(history.Warning!=null)status.Text=history.Warning;Show();WindowState=WindowState.Normal;FitResultWindow(image);Activate();}
+    void FitResultWindow(BitmapSource image){
+        var handle=new WindowInteropHelper(this).Handle;var screen=Forms.Screen.FromHandle(handle).WorkingArea;var dpi=VisualTreeHelper.GetDpi(this);
+        var desired=Native.ResultWindowSize(image.PixelWidth,image.PixelHeight,screen.Size,dpi.DpiScaleX,dpi.DpiScaleY);
+        var currentScreen=Forms.Screen.FromHandle(handle).Bounds;
+        int x=Math.Clamp(currentScreen.Left+(currentScreen.Width-desired.Width)/2,screen.Left,screen.Right-desired.Width);
+        int y=Math.Clamp(currentScreen.Top+(currentScreen.Height-desired.Height)/2,screen.Top,screen.Bottom-desired.Height);
+        Native.SetWindowPos(handle,IntPtr.Zero,x,y,desired.Width,desired.Height,0x0014);
+    }
+    async void ExportChecked(){
+        if(working)return;
+        if(!history.Entries.Any(e=>e.IsChecked)){status.Text="오른쪽에서 저장할 이미지에 체크하세요.";return;}
+        var dialog=new Microsoft.Win32.OpenFolderDialog{Title="체크한 이미지를 저장할 폴더 선택"};if(dialog.ShowDialog(this)!=true)return;
+        Working=true;try{await FlushAsync();var result=await history.ExportCheckedAsync(dialog.FolderName);status.Text=$"선택 저장: {result.Saved}개 완료"+(result.Failed>0?$" · {result.Failed}개 실패 — 파일과 권한을 확인하세요.":" · PNG 원본 화질");}catch(Exception ex){status.Text="선택 저장 실패: "+ex.Message;}finally{Working=false;}
+    }
     async void Capture(CaptureMode mode){
         if(working)return;Working=true;bool wasVisible=IsVisible,launcherVisible=launcher.IsVisible;var previousState=WindowState;
         try{
@@ -117,6 +135,8 @@ public sealed class MainWindow : Window {
         results["HotkeyRegistration"]="passed";
         if(!tray.Visible)throw new InvalidOperationException("Tray icon is not active.");
         results["Tray"]="passed";
+        Native.SendMessage(new WindowInteropHelper(this).Handle,0x020A,new IntPtr(0xFF880000L),IntPtr.Zero);
+        results["WheelMessageWithoutOverflow"]="passed";
         launcher.Show();
         await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ContextIdle);
         RuntimeSmoke.SaveWindow(launcher,Path.Combine(output,"launcher.png"));
@@ -143,6 +163,9 @@ public sealed class MainWindow : Window {
         RuntimeSmoke.SaveWindow(this,Path.Combine(output,"editor.png"));
         if(current==null||editor==null||history.Entries.Count!=1)throw new InvalidOperationException("Captured image was not opened in the editor.");
         results["EditorRendered"]="passed";
+        var work=Forms.Screen.FromHandle(new WindowInteropHelper(this).Handle).WorkingArea;var dpi=VisualTreeHelper.GetDpi(this);
+        if(ActualWidth*dpi.DpiScaleX>work.Width+2||ActualHeight*dpi.DpiScaleY>work.Height+2)throw new InvalidOperationException("Result window exceeds the monitor work area.");
+        results["ResultWindowFitsMonitor"]="passed";
         await BitmapTools.CopyAsync(editor.Render());
         var copied=Clipboard.GetImage();
         if(copied==null||copied.PixelWidth!=screenshot.PixelWidth)throw new InvalidOperationException("Clipboard export failed.");

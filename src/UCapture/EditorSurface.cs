@@ -8,25 +8,28 @@ using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 namespace UCapture;
 public sealed class EditorSurface : UserControl {
-    readonly Canvas canvas; readonly BitmapSource original; Action? refreshDpi; readonly Action<BitmapSource> cropped; readonly System.Collections.Generic.Stack<UIElement> redo=new(); bool dirty; public bool Dirty => dirty; public void MarkClean()=>dirty=false; readonly TextBlock status=new(); readonly TextBox text=new(){Text="설명 입력",FontSize=14,Width=160,Margin=new Thickness(4)};
+    readonly Canvas canvas; readonly BitmapSource original; Action? refreshDpi; readonly Action<BitmapSource> cropped; readonly System.Collections.Generic.Stack<UIElement> redo=new(); bool dirty; public bool Dirty => dirty; public void MarkClean()=>dirty=false; readonly TextBlock status=new(); readonly TextBox text=new(){Text="설명 입력",FontSize=14,Width=140,Margin=new Thickness(4)};
     readonly ComboBox colors=new(){FontSize=14,Width=90,Margin=new Thickness(4)};
     readonly Slider size=new(){Minimum=1,Maximum=16,Value=3,Width=75,Margin=new Thickness(6)};
     string tool="사각형";Point start;UIElement? active;Polyline? pen;int number=1;
     public EditorSurface(BitmapSource image, Action<BitmapSource> cropped) {
         this.cropped=cropped; original=BitmapTools.Detach(image); Background=Ui.CanvasBackground; UseLayoutRounding=true; SnapsToDevicePixels=true;
         var root=new DockPanel();Content=root;
-        var ribbon=new StackPanel {Background=Brushes.White};DockPanel.SetDock(ribbon,Dock.Top);root.Children.Add(ribbon);
-        var commandRow=new DockPanel {Margin=new Thickness(8,6,8,2)};ribbon.Children.Add(commandRow);
-        var actions=new StackPanel{Orientation=Orientation.Horizontal};DockPanel.SetDock(actions,Dock.Right);commandRow.Children.Add(actions);
+        var ribbon=new StackPanel {Name="EditorToolbar",Background=Brushes.White};DockPanel.SetDock(ribbon,Dock.Top);root.Children.Add(ribbon);
+        var commandRow=new DockPanel {Margin=new Thickness(10,6,10,2)};ribbon.Children.Add(commandRow);
+        var properties=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};DockPanel.SetDock(properties,Dock.Right);commandRow.Children.Add(properties);
         var toolsScroll=new ScrollViewer{HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollBarVisibility=ScrollBarVisibility.Disabled};commandRow.Children.Add(toolsScroll);
         var toolbar=new StackPanel{Orientation=Orientation.Horizontal};toolsScroll.Content=toolbar;
-        var options=new WrapPanel {Margin=new Thickness(12,3,12,9)};ribbon.Children.Add(options);
+        var secondRow=new DockPanel{Margin=new Thickness(10,2,10,6)};ribbon.Children.Add(secondRow);
+        var actions=new StackPanel{Orientation=Orientation.Horizontal};DockPanel.SetDock(actions,Dock.Right);secondRow.Children.Add(actions);
+        var options=new StackPanel{Orientation=Orientation.Horizontal};secondRow.Children.Add(new ScrollViewer{Content=options,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollBarVisibility=ScrollBarVisibility.Disabled});
         var toolButtons=new System.Collections.Generic.Dictionary<string,Button>();
         void HighlightTool(){foreach(var pair in toolButtons){pair.Value.Background=pair.Key==tool?new SolidColorBrush(Color.FromRgb(229,237,255)):Brushes.White;pair.Value.Foreground=pair.Key==tool?Ui.Accent:Brushes.Black;}}
-        foreach(var name in new[]{"사각형","화살표","펜","형광펜","텍스트","번호","가림","자르기"}) {var n=name;toolButtons[n]=Ui.Tool(toolbar,n,n,()=>{tool=n;status.Text=n+" 선택됨";HighlightTool();});toolButtons[n].FontSize=14;toolButtons[n].Padding=new Thickness(9,7,9,7);toolButtons[n].BorderThickness=new Thickness(0);}HighlightTool();
-        colors.ItemsSource=new[]{"빨강","파랑","초록","검정","흰색"};colors.SelectedIndex=0;options.Children.Add(new TextBlock{Text="색상",VerticalAlignment=VerticalAlignment.Center,Foreground=Ui.Muted});options.Children.Add(colors);
-        options.Children.Add(new TextBlock{Text="선 두께",VerticalAlignment=VerticalAlignment.Center,Foreground=Ui.Muted,Margin=new Thickness(10,0,0,0)});options.Children.Add(size);options.Children.Add(text);
-        Ui.Tool(options,"되돌리기","되돌리기",Undo);Ui.Tool(options,"다시 실행","다시 실행",Redo);
+        foreach(var name in new[]{"사각형","화살표","펜","형광펜","텍스트","번호","가림","자르기"}) {var n=name;toolButtons[n]=Ui.Tool(toolbar,n,n,()=>{tool=n;status.Text=n+" 선택됨";HighlightTool();});toolButtons[n].Content=Icons.Create(n,Ui.Accent,20,true);toolButtons[n].Width=40;toolButtons[n].FontSize=14;toolButtons[n].Padding=new Thickness(8);toolButtons[n].BorderThickness=new Thickness(0);}HighlightTool();
+        colors.ItemsSource=new[]{"빨강","파랑","초록","검정","흰색"};colors.SelectedIndex=0;properties.Children.Add(new TextBlock{Text="색상",VerticalAlignment=VerticalAlignment.Center,Foreground=Ui.Muted});properties.Children.Add(colors);
+        properties.Children.Add(new TextBlock{Text="두께",VerticalAlignment=VerticalAlignment.Center,Foreground=Ui.Muted,Margin=new Thickness(10,0,0,0)});properties.Children.Add(size);options.Children.Add(text);
+        var undo=Ui.Tool(options,"되돌리기","되돌리기",Undo);undo.Content=Icons.Create("되돌리기",Ui.Accent,20,true);undo.Width=40;undo.Padding=new Thickness(8);
+        var redoButton=Ui.Tool(options,"다시 실행","다시 실행",Redo);redoButton.Content=Icons.Create("다시 실행",Ui.Accent,20,true);redoButton.Width=40;redoButton.Padding=new Thickness(8);
         Ui.Tool(actions,"복사","복사",Copy);var saveButton=Ui.Tool(actions,"저장","저장",Save);saveButton.Background=Ui.Accent;saveButton.Foreground=Brushes.White;saveButton.BorderBrush=Ui.Accent;
         status.Text=$"{image.PixelWidth} × {image.PixelHeight} · 드래그해서 표시하세요. 가림은 불투명 검정으로 저장됩니다.";status.FontSize=12;status.Foreground=Ui.Muted;status.Margin=new Thickness(12,6,12,6);DockPanel.SetDock(status,Dock.Bottom);root.Children.Add(status);
         canvas=new Canvas {Name="CaptureCanvas",Width=image.PixelWidth,Height=image.PixelHeight,Background=Brushes.White,ClipToBounds=true};
