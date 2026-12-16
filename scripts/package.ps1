@@ -7,6 +7,6 @@ try {
     if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'A stable major.minor.patch version is required.' }
     dotnet tool restore
     if ($LASTEXITCODE -ne 0) { throw 'Velopack tool restore failed' }
-    dotnet vpk pack --packId lamprey15.UCapture --packTitle 'u캡처' --shortcuts Desktop,StartMenuRoot --packVersion $version --packDir ./dist/win-x64 --mainExe UCapture.exe --icon ./src/UCapture/Assets/UCapture.ico --outputDir ./Releases
+    dotnet vpk pack --delta none --packId lamprey15.UCapture --packTitle 'u캡처' --shortcuts Desktop,StartMenuRoot --packVersion $version --packDir ./dist/win-x64 --mainExe UCapture.exe --icon ./src/UCapture/Assets/UCapture.ico --outputDir ./Releases
     if ($LASTEXITCODE -ne 0) { throw 'Installer packaging failed' }
 } finally { Pop-Location }
