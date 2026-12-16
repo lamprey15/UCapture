@@ -22,11 +22,17 @@ if (-not (Test-Path $exe)) { throw 'Installed executable was not found.' }
 $desktop = [Environment]::GetFolderPath('DesktopDirectory')
 $programs = [Environment]::GetFolderPath('Programs')
 $shell = New-Object -ComObject WScript.Shell
+$files = New-Object -ComObject Scripting.FileSystemObject
+# Shell links expand 8.3 user names; compare both existing paths in short form.
+$shortRoot = $files.GetFolder($installRoot).ShortPath.TrimEnd([char]92) + [char]92
 foreach ($folder in @($desktop, $programs)) {
     $path = Join-Path $folder 'u캡처.lnk'
     if (-not (Test-Path $path)) { throw "Installer did not create shortcut: $path" }
     $link = $shell.CreateShortcut($path)
-    if (-not $link.TargetPath.StartsWith($installRoot, [StringComparison]::OrdinalIgnoreCase)) {
+    if (-not (Test-Path -LiteralPath $link.TargetPath -PathType Leaf)) { throw "Shortcut target does not exist: $($link.TargetPath)" }
+    $shortTarget = $files.GetFile($link.TargetPath).ShortPath
+    Write-Host "Verified shortcut target: $($link.TargetPath)"
+    if (-not $shortTarget.StartsWith($shortRoot, [StringComparison]::OrdinalIgnoreCase)) {
         throw "Shortcut points outside the test installation: $path"
     }
 }
