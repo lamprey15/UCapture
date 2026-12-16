@@ -1,0 +1,103 @@
+name: Build, test and release uCapture
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ucapture-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Test history, geometry, hotkeys and editor export
+        shell: pwsh
+        run: ./scripts/test.ps1
+      - name: Build application with updater
+        shell: pwsh
+        run: ./scripts/build.ps1
+      - name: Run published Windows app and capture real rendered windows
+        shell: pwsh
+        run: ./scripts/ui-smoke.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: UCapture-Windows-validation
+          path: validation/runtime/
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        with:
+          name: UCapture-win-x64
+          path: dist/win-x64/
+          if-no-files-found: error
+  release:
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/download-artifact@v4
+        with:
+          name: UCapture-win-x64
+          path: dist/win-x64/
+      - name: Read version and skip an already released version
+        id: version
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [xml]$project = Get-Content 'src/UCapture/UCapture.csproj'
+          $version = [string]$project.Project.PropertyGroup.Version
+          if ($version -notmatch '^[0-9]+[.][0-9]+[.][0-9]+$') { throw 'Invalid stable version' }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          $releases = gh release list --repo $env:GITHUB_REPOSITORY --limit 100 --json tagName | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot read releases' }
+          $exists = @($releases | Where-Object { $_.tagName -eq "v$version" }).Count -gt 0
+          "publish=$((!$exists).ToString().ToLower())" >> $env:GITHUB_OUTPUT
+          "has_previous=$(($releases.Count -gt 0).ToString().ToLower())" >> $env:GITHUB_OUTPUT
+      - name: Restore pinned packaging tool
+        if: steps.version.outputs.publish == 'true'
+        run: dotnet tool restore
+      - name: Download previous package for incremental patches
+        if: steps.version.outputs.publish == 'true' && steps.version.outputs.has_previous == 'true'
+        shell: pwsh
+        env:
+          VPK_TOKEN: ${{ github.token }}
+        run: |
+          dotnet vpk download github --repoUrl "https://github.com/$env:GITHUB_REPOSITORY" --outputDir ./Releases
+          if ($LASTEXITCODE -ne 0) { throw 'Previous release download failed' }
+      - name: Package installer and update feed
+        if: steps.version.outputs.publish == 'true'
+        shell: pwsh
+        run: ./scripts/package.ps1
+      - name: Install package and validate shortcuts and installed app
+        if: steps.version.outputs.publish == 'true'
+        shell: pwsh
+        run: ./scripts/install-smoke.ps1
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.version.outputs.publish == 'true'
+        with:
+          name: UCapture-installer-validation
+          path: validation/
+          if-no-files-found: warn
+      - name: Publish tested patch to GitHub Releases
+        if: steps.version.outputs.publish == 'true'
+        shell: pwsh
+        env:
+          VPK_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          dotnet vpk upload github --repoUrl "https://github.com/$env:GITHUB_REPOSITORY" --outputDir ./Releases --publish --tag "v$env:RELEASE_VERSION" --releaseName "u캡처 $env:RELEASE_VERSION" --targetCommitish $env:GITHUB_SHA
+          if ($LASTEXITCODE -ne 0) { throw 'Release upload failed' }

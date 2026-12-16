@@ -1,0 +1,81 @@
+using System;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Shapes;
+namespace UCapture;
+public sealed class EditorSurface : UserControl {
+    readonly Canvas canvas; readonly Action<BitmapSource> cropped; readonly System.Collections.Generic.Stack<UIElement> redo=new(); bool dirty; public bool Dirty => dirty; public void MarkClean()=>dirty=false; readonly TextBlock status=new(); readonly TextBox text=new(){Text="설명 입력",FontSize=14,Width=160,Margin=new Thickness(4)};
+    readonly ComboBox colors=new(){FontSize=14,Width=90,Margin=new Thickness(4)};
+    readonly Slider size=new(){Minimum=1,Maximum=16,Value=3,Width=75,Margin=new Thickness(6)};
+    string tool="사각형";Point start;UIElement? active;Polyline? pen;int number=1;
+    public EditorSurface(BitmapSource image, Action<BitmapSource> cropped) {
+        this.cropped=cropped; Background=Ui.CanvasBackground;
+        var root=new DockPanel();Content=root;
+        var ribbon=new StackPanel {Background=Brushes.White};DockPanel.SetDock(ribbon,Dock.Top);root.Children.Add(ribbon);
+        var commandRow=new DockPanel {Margin=new Thickness(8,6,8,2)};ribbon.Children.Add(commandRow);
+        var actions=new StackPanel{Orientation=Orientation.Horizontal};DockPanel.SetDock(actions,Dock.Right);commandRow.Children.Add(actions);
+        var toolsScroll=new ScrollViewer{HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollBarVisibility=ScrollBarVisibility.Disabled};commandRow.Children.Add(toolsScroll);
+        var toolbar=new StackPanel{Orientation=Orientation.Horizontal};toolsScroll.Content=toolbar;
+        var options=new WrapPanel {Margin=new Thickness(12,3,12,9)};ribbon.Children.Add(options);
+        var toolButtons=new System.Collections.Generic.Dictionary<string,Button>();
+        void HighlightTool(){foreach(var pair in toolButtons){pair.Value.Background=pair.Key==tool?new SolidColorBrush(Color.FromRgb(229,237,255)):Brushes.White;pair.Value.Foreground=pair.Key==tool?Ui.Accent:Brushes.Black;}}
+        foreach(var name in new[]{"사각형","화살표","펜","형광펜","텍스트","번호","가림","자르기"}) {var n=name;toolButtons[n]=Ui.Tool(toolbar,n,n,()=>{tool=n;status.Text=n+" 선택됨";HighlightTool();});toolButtons[n].FontSize=14;toolButtons[n].Padding=new Thickness(9,7,9,7);toolButtons[n].BorderThickness=new Thickness(0);}HighlightTool();
+        colors.ItemsSource=new[]{"빨강","파랑","초록","검정","흰색"};colors.SelectedIndex=0;options.Children.Add(new TextBlock{Text="색상",VerticalAlignment=VerticalAlignment.Center,Foreground=Ui.Muted});options.Children.Add(colors);
+        options.Children.Add(new TextBlock{Text="선 두께",VerticalAlignment=VerticalAlignment.Center,Foreground=Ui.Muted,Margin=new Thickness(10,0,0,0)});options.Children.Add(size);options.Children.Add(text);
+        Ui.Tool(options,"되돌리기","되돌리기",Undo);Ui.Tool(options,"다시 실행","다시 실행",Redo);
+        Ui.Tool(actions,"복사","복사",Copy);var saveButton=Ui.Tool(actions,"저장","저장",Save);saveButton.Background=Ui.Accent;saveButton.Foreground=Brushes.White;saveButton.BorderBrush=Ui.Accent;
+        status.Text=$"{image.PixelWidth} × {image.PixelHeight} · 드래그해서 표시하세요. 가림은 불투명 검정으로 저장됩니다.";status.FontSize=12;status.Foreground=Ui.Muted;status.Margin=new Thickness(12,6,12,6);DockPanel.SetDock(status,Dock.Bottom);root.Children.Add(status);
+        canvas=new Canvas {Name="CaptureCanvas",Width=image.PixelWidth,Height=image.PixelHeight,Background=Brushes.White,ClipToBounds=true};
+        canvas.Children.Add(new System.Windows.Controls.Image {Source=image,Width=image.PixelWidth,Height=image.PixelHeight,Stretch=Stretch.Fill});
+        var zoom=new ComboBox {Width=80,Margin=new Thickness(4),ItemsSource=new[]{"25%","50%","75%","100%","125%","150%","200%"},SelectedIndex=3};
+        zoom.SelectionChanged+=(_,_)=>{double factor=new[]{.25,.5,.75,1,1.25,1.5,2}[zoom.SelectedIndex];canvas.LayoutTransform=new ScaleTransform(factor,factor);};options.Children.Add(zoom);
+        root.Children.Add(new ScrollViewer {Content=canvas,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Padding=new Thickness(24),HorizontalContentAlignment=HorizontalAlignment.Center,VerticalContentAlignment=VerticalAlignment.Center});
+        canvas.MouseLeftButtonDown+=Down;canvas.MouseMove+=Move;canvas.MouseLeftButtonUp+=Up;
+        PreviewKeyDown+=(_,e)=>{if(Keyboard.Modifiers==ModifierKeys.Control && !text.IsKeyboardFocusWithin){if(e.Key==Key.Z){Undo();e.Handled=true;}if(e.Key==Key.Y){Redo();e.Handled=true;}if(e.Key==Key.C){Copy();e.Handled=true;}if(e.Key==Key.S){Save();e.Handled=true;}}if(e.Key==Key.Escape&&active!=null){canvas.Children.Remove(active);active=null;canvas.ReleaseMouseCapture();}};
+    }
+    Brush Ink=>colors.SelectedIndex switch {1=>Brushes.DodgerBlue,2=>Brushes.ForestGreen,3=>Brushes.Black,4=>Brushes.White,_=>Brushes.Crimson};
+    void Down(object sender,MouseButtonEventArgs e) {
+        start=Bounded(e.GetPosition(canvas)); dirty=true;redo.Clear();
+        if(tool=="텍스트"||tool=="번호") {
+            UIElement element=tool=="텍스트"?new TextBlock {Text=text.Text,Foreground=Ink,FontSize=22,FontWeight=FontWeights.Bold}:new Border {Background=Ink,CornerRadius=new CornerRadius(18),Width=36,Height=36,Child=new TextBlock {Text=(number++).ToString(),Foreground=Brushes.White,FontSize=20,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center}};
+            Canvas.SetLeft(element,start.X);Canvas.SetTop(element,start.Y);element.IsHitTestVisible=false;canvas.Children.Add(element);return;
+        }
+        if(tool=="펜"||tool=="형광펜") {pen=new Polyline {Opacity=tool=="형광펜"?.35:1,Stroke=Ink,StrokeThickness=tool=="형광펜"?Math.Max(14,size.Value*4):size.Value,StrokeLineJoin=PenLineJoin.Round};pen.Points.Add(start);active=pen;}
+        else if(tool=="화살표")active=new System.Windows.Shapes.Path {Stroke=Ink,StrokeThickness=size.Value,StrokeLineJoin=PenLineJoin.Round};
+        else active=new Rectangle {Width=0,Height=0,Stroke=tool=="가림"?Brushes.Black:tool=="자르기"?Brushes.DeepSkyBlue:Ink,StrokeThickness=size.Value,Fill=tool=="가림"?Brushes.Black:Brushes.Transparent};
+        if(active is Rectangle){Canvas.SetLeft(active,start.X);Canvas.SetTop(active,start.Y);}active.IsHitTestVisible=false;canvas.Children.Add(active);canvas.CaptureMouse();
+    }
+    Point Bounded(Point p)=>new(Math.Clamp(p.X,0,canvas.Width),Math.Clamp(p.Y,0,canvas.Height));
+    void Move(object sender,MouseEventArgs e) {
+        if(active==null)return;var end=Bounded(e.GetPosition(canvas));
+        if(active is Polyline line){if(line.Points.Count==0||(end-line.Points[line.Points.Count-1]).Length>=1)line.Points.Add(end);return;}
+        if(active is System.Windows.Shapes.Path path) {
+            var angle=Math.Atan2(end.Y-start.Y,end.X-start.X);double length=14+size.Value;
+            var g=new StreamGeometry();using(var c=g.Open()){c.BeginFigure(start,false,false);c.LineTo(end,true,false);c.BeginFigure(new Point(end.X-length*Math.Cos(angle-.5),end.Y-length*Math.Sin(angle-.5)),false,false);c.LineTo(end,true,false);c.LineTo(new Point(end.X-length*Math.Cos(angle+.5),end.Y-length*Math.Sin(angle+.5)),true,false);}path.Data=g;return;
+        }
+        if(active is Rectangle r){Canvas.SetLeft(r,Math.Min(start.X,end.X));Canvas.SetTop(r,Math.Min(start.Y,end.Y));r.Width=Math.Abs(end.X-start.X);r.Height=Math.Abs(end.Y-start.Y);}
+    }
+    void Up(object sender,MouseButtonEventArgs e) {
+        if(active==null)return;Move(sender,e);canvas.ReleaseMouseCapture();
+        if(tool=="자르기"&&active is Rectangle r) {
+            canvas.Children.Remove(r);int x=(int)Canvas.GetLeft(r),y=(int)Canvas.GetTop(r),w=(int)r.Width,h=(int)r.Height;
+            if(w>1&&h>1){var cropped=new CroppedBitmap(Render(),new Int32Rect(x,y,Math.Min(w,(int)canvas.Width-x),Math.Min(h,(int)canvas.Height-y)));this.cropped(BitmapTools.Detach(cropped));}
+        }
+        active=null;pen=null;
+    }
+    void Undo(){if(active!=null){canvas.ReleaseMouseCapture();canvas.Children.Remove(active);active=null;return;}if(canvas.Children.Count>1){var last=canvas.Children[canvas.Children.Count-1];redo.Push(last);canvas.Children.Remove(last);dirty=true;}}
+    void Redo(){if(redo.Count>0){canvas.Children.Add(redo.Pop());dirty=true;}}
+
+    public BitmapSource Render(){
+        if(!canvas.IsArrangeValid){canvas.Measure(new Size(canvas.Width,canvas.Height));canvas.Arrange(new Rect(0,0,canvas.Width,canvas.Height));}canvas.UpdateLayout();
+        var visual=new DrawingVisual();
+        using(var context=visual.RenderOpen()) context.DrawRectangle(new VisualBrush(canvas){Stretch=Stretch.Fill,ViewboxUnits=BrushMappingMode.Absolute,Viewbox=new Rect(0,0,canvas.Width,canvas.Height)},null,new Rect(0,0,canvas.Width,canvas.Height));
+        var bmp=new RenderTargetBitmap((int)canvas.Width,(int)canvas.Height,96,96,PixelFormats.Pbgra32);bmp.Render(visual);bmp.Freeze();return bmp;
+    }
+    async void Copy(){try{await BitmapTools.CopyAsync(Render());status.Text="클립보드에 복사했습니다. Ctrl+V로 붙여넣으세요.";}catch(Exception ex){MessageBox.Show("복사 실패: "+ex.Message);}}
+    void Save(){var dialog=new Microsoft.Win32.SaveFileDialog {Filter="PNG 이미지|*.png|JPEG 이미지|*.jpg",FileName="Capture_"+DateTime.Now.ToString("yyyyMMdd_HHmmss"),InitialDirectory=Environment.GetFolderPath(Environment.SpecialFolder.MyPictures)};if(dialog.ShowDialog()!=true)return;BitmapTools.WriteImage(Render(),dialog.FileName,dialog.FilterIndex==2);status.Text="저장됨: "+dialog.FileName;}
+}

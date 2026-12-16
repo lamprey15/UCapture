@@ -1,0 +1,46 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using UCapture;
+using Drawing=System.Drawing;
+internal static class SmokeTests {
+    static void Check(bool value,string message){if(!value)throw new Exception(message);Console.WriteLine("PASS "+message);}
+    [STAThread] static int Main(){
+        string directory=Path.Combine(Path.GetTempPath(),"UCapture-test-"+Guid.NewGuid().ToString("N"));
+        try {
+            Check(CaptureGeometry.Selection(20,30,-50,-60,new Drawing.Rectangle(-1920,-1080,3840,2160))==new Drawing.Rectangle(-50,-60,70,90),"reverse drag across negative monitor coordinates");
+            Check(CaptureGeometry.Selection(-3000,-3000,4000,4000,new Drawing.Rectangle(-1920,0,3840,1080))==new Drawing.Rectangle(-1920,0,3840,1080),"selection clipped to virtual desktop");
+            Check(HotkeyManager.Validate(HotkeySpec.Defaults())==null,"default keys valid");
+            Check(HotkeyManager.Validate(new HotkeySpec[]{null!,null!,null!})!=null,"corrupt key entries rejected without startup crash");
+            var duplicate=HotkeySpec.Defaults();duplicate[1]=duplicate[1] with{VirtualKey=duplicate[0].VirtualKey};Check(HotkeyManager.Validate(duplicate)!=null,"duplicate keys rejected");
+            var plain=HotkeySpec.Defaults();plain[0]=plain[0] with{Modifiers=0,VirtualKey=65};Check(HotkeyManager.Validate(plain)!=null,"unmodified typing keys rejected");
+            var defaults=HotkeySpec.Defaults();defaults[0]=defaults[0] with{Modifiers=0,VirtualKey=0x2C};Check(HotkeyManager.Validate(defaults)==null,"PrintScreen allowed");
+            byte[] pixels=new byte[400*300*4];for(int i=0;i<pixels.Length;i+=4){pixels[i+2]=255;pixels[i+3]=255;}
+            var image=BitmapSource.Create(400,300,96,96,PixelFormats.Bgra32,null,pixels,1600);image.Freeze();
+            var store=new HistoryStore(directory);
+            for(int i=0;i<35;i++)store.AddAsync(image).GetAwaiter().GetResult();
+            Check(store.Entries.Count==30&&Directory.GetFiles(directory,"*.png").Length==30,"35 captures retain exactly latest 30 files and entries");
+            var latest=store.Entries[0];Check(latest.Thumbnail.PixelWidth<=200,"thumbnails limited to 200 pixels wide");
+            var restored=new HistoryStore(directory);restored.LoadAsync().GetAwaiter().GetResult();Check(restored.Entries.Count==30&&restored.Entries[0].Id==latest.Id,"restart restores newest-first history");
+            var detached=BitmapTools.Detach(new CroppedBitmap(image,new Int32Rect(10,20,30,40)));Check(detached.PixelWidth==30&&detached.PixelHeight==40&&detached.DpiX==96,"cropped bitmap detached and normalized");
+            var editor=new EditorSurface(image,_=>{});editor.Measure(new Size(900,700));editor.Arrange(new Rect(0,0,900,700));editor.UpdateLayout();
+            var canvas=Find<Canvas>(editor,c=>c.Name=="CaptureCanvas");canvas.LayoutTransform=new ScaleTransform(.5,.5);editor.UpdateLayout();
+            var mask=new System.Windows.Shapes.Rectangle{Width=40,Height=40,Fill=Brushes.Black,IsHitTestVisible=false};Canvas.SetLeft(mask,20);Canvas.SetTop(mask,20);canvas.Children.Add(mask);
+            var output=editor.Render();Check(output.PixelWidth==400&&output.PixelHeight==300,"zoom does not change exported resolution");
+            Check(Pixel(output,30,30).Take(3).All(b=>b==0)&&Pixel(output,200,200)[2]==255,"flattened export includes opaque mask and preserves background");
+            FindButton(editor,"되돌리기").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Check(Pixel(editor.Render(),30,30)[2]==255,"undo removes mask from export");
+            FindButton(editor,"다시 실행").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Check(Pixel(editor.Render(),30,30).Take(3).All(b=>b==0),"redo restores mask in export");
+            store.UpdateAsync(latest,output).GetAwaiter().GetResult();Check(Pixel(BitmapTools.Load(latest.Path),30,30).Take(3).All(b=>b==0),"edited history persists flattened pixels");
+            File.WriteAllText(Path.Combine(directory,"ZZZZ_corrupt.png"),"invalid image");var corrupt=new HistoryStore(directory);corrupt.LoadAsync().GetAwaiter().GetResult();Check(corrupt.Entries.Count==30,"corrupt history does not block valid captures");
+            store.ClearAsync().GetAwaiter().GetResult();Check(store.Entries.Count==0&&Directory.GetFiles(directory,"*.png").Length==1,"clear deletes known history files");
+            Console.WriteLine("All smoke tests passed.");return 0;
+        }catch(Exception ex){Console.Error.WriteLine(ex);return 1;}finally{if(Directory.Exists(directory))Directory.Delete(directory,true);}
+    }
+    static byte[] Pixel(BitmapSource image,int x,int y){var c=new FormatConvertedBitmap(image,PixelFormats.Bgra32,null,0);byte[] p=new byte[4];c.CopyPixels(new Int32Rect(x,y,1,1),p,4,0);return p;}
+    static T Find<T>(DependencyObject root,Func<T,bool>? predicate=null) where T:DependencyObject {if(root is T value&&(predicate==null||predicate(value)))return value;for(int i=0;i<VisualTreeHelper.GetChildrenCount(root);i++){try{return Find<T>(VisualTreeHelper.GetChild(root,i),predicate);}catch(InvalidOperationException){}}throw new InvalidOperationException(typeof(T).Name);}
+    static Button FindButton(DependencyObject root,string label){if(root is Button b&&(Equals(b.Content,label)||System.Windows.Automation.AutomationProperties.GetName(b)==label))return b;for(int i=0;i<VisualTreeHelper.GetChildrenCount(root);i++){try{return FindButton(VisualTreeHelper.GetChild(root,i),label);}catch(InvalidOperationException){}}throw new InvalidOperationException(label);}
+}

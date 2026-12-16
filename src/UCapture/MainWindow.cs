@@ -1,0 +1,175 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Forms=System.Windows.Forms;
+namespace UCapture;
+public sealed class MainWindow : Window {
+    readonly HistoryStore history=new();readonly Forms.NotifyIcon tray;
+    readonly ContentControl documentHost=new();readonly ListBox list=new();readonly TextBlock status=new();readonly TextBlock count=new();
+    readonly Button newCaptureButton;
+    HotkeyManager? hotkeys;HwndSource? source;EditorSurface? editor;CaptureEntry? current;
+    readonly TaskCompletionSource<bool> initialization=new(TaskCreationOptions.RunContinuationsAsynchronously);
+    internal Task Initialization=>initialization.Task;
+    bool working=true,quitting,syncSelection,initialized;
+    bool Working {get=>working;set{working=value;documentHost.IsEnabled=!value;list.IsEnabled=!value;}}
+    SettingsWindow? settings;
+    readonly LauncherWindow launcher;
+    readonly UpdateService updates=new();
+    readonly System.Windows.Threading.DispatcherTimer updateTimer=new(){Interval=TimeSpan.FromHours(6)};
+    readonly TextBlock updateStatus=new(){VerticalAlignment=VerticalAlignment.Center,Foreground=Ui.Accent};
+    readonly Button restartUpdate=new(){Content="업데이트 후 재시작",Visibility=Visibility.Collapsed,Margin=new Thickness(10,0,0,0)};
+    public MainWindow(){
+        Icon=Brand.WindowIcon;Title="u캡처 · 캡처 결과";Width=1440;Height=900;MinWidth=1000;MinHeight=600;WindowStartupLocation=WindowStartupLocation.CenterScreen;
+        FontFamily=Ui.AppFont;Background=new SolidColorBrush(Color.FromRgb(242,245,250));
+        var root=new DockPanel();Content=root;
+        var header=new DockPanel{Background=Brushes.White,LastChildFill=false,Margin=new Thickness(0,0,0,1)};DockPanel.SetDock(header,Dock.Top);root.Children.Add(header);
+        header.Children.Add(new TextBlock{Text="u캡처",FontSize=18,FontWeight=FontWeights.Bold,Foreground=Ui.Accent,Margin=new Thickness(16,8,20,8),VerticalAlignment=VerticalAlignment.Center});
+        newCaptureButton=Ui.Tool(header,"새 캡처","region",()=>{if(!working){launcher.Show();launcher.Activate();}});
+        var commands=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};DockPanel.SetDock(commands,Dock.Right);header.Children.Add(commands);
+        Ui.Tool(commands,"업데이트","history",()=>_ = CheckUpdatesAsync(true));Ui.Tool(commands,"이미지 열기","open",OpenImage);Ui.Tool(commands,"단축키 설정","settings",ShowSettings);
+        var footerContent=new DockPanel();
+        var updatePanel=new StackPanel{Orientation=Orientation.Horizontal};DockPanel.SetDock(updatePanel,Dock.Right);footerContent.Children.Add(updatePanel);updatePanel.Children.Add(updateStatus);updatePanel.Children.Add(restartUpdate);footerContent.Children.Add(status);
+        restartUpdate.Click+=async(_,_)=>await ApplyUpdateAsync();
+        var footer=new Border{Background=Brushes.White,Padding=new Thickness(14,8,14,8),Child=footerContent};DockPanel.SetDock(footer,Dock.Bottom);root.Children.Add(footer);
+        status.Text="최근 캡처를 불러오는 중…";
+        var side=new DockPanel{Width=300,Background=Brushes.White,Margin=new Thickness(1,0,0,0)};DockPanel.SetDock(side,Dock.Right);root.Children.Add(side);
+        var title=new StackPanel{Margin=new Thickness(14)};DockPanel.SetDock(title,Dock.Top);side.Children.Add(title);
+        title.Children.Add(new TextBlock{Text="최근 캡처",FontSize=17,FontWeight=FontWeights.Bold});count.Margin=new Thickness(0,5,0,0);title.Children.Add(count);
+        var actions=new WrapPanel{Margin=new Thickness(8)};DockPanel.SetDock(actions,Dock.Bottom);side.Children.Add(actions);
+        Ui.Tool(actions,"선택 삭제","delete",DeleteSelected);Ui.Add(actions,"모두 삭제",ClearHistory);
+        list.BorderThickness=new Thickness(0);list.ItemContainerStyle=Ui.HistoryCardStyle();list.ItemsSource=history.Entries;list.Margin=new Thickness(8,0,8,0);
+        VirtualizingPanel.SetIsVirtualizing(list,true);VirtualizingPanel.SetVirtualizationMode(list,VirtualizationMode.Recycling);ScrollViewer.SetCanContentScroll(list,true);
+        var template=new DataTemplate(typeof(CaptureEntry));
+        var card=new FrameworkElementFactory(typeof(StackPanel));card.SetValue(StackPanel.OrientationProperty,Orientation.Horizontal);card.SetValue(FrameworkElement.WidthProperty,266.0);card.SetValue(FrameworkElement.MarginProperty,new Thickness(8));
+        var picture=new FrameworkElementFactory(typeof(System.Windows.Controls.Image));picture.SetBinding(System.Windows.Controls.Image.SourceProperty,new Binding(nameof(CaptureEntry.Thumbnail)));picture.SetValue(FrameworkElement.WidthProperty,136.0);picture.SetValue(FrameworkElement.HeightProperty,82.0);picture.SetValue(System.Windows.Controls.Image.StretchProperty,Stretch.Uniform);card.AppendChild(picture);
+        var metadata=new FrameworkElementFactory(typeof(StackPanel));metadata.SetValue(FrameworkElement.MarginProperty,new Thickness(12,0,0,0));metadata.SetValue(FrameworkElement.VerticalAlignmentProperty,VerticalAlignment.Center);
+        var caption=new FrameworkElementFactory(typeof(TextBlock));caption.SetBinding(TextBlock.TextProperty,new Binding(nameof(CaptureEntry.DisplayTime)));caption.SetValue(TextBlock.FontSizeProperty,14.0);metadata.AppendChild(caption);
+        var dimensions=new FrameworkElementFactory(typeof(TextBlock));dimensions.SetBinding(TextBlock.TextProperty,new Binding(nameof(CaptureEntry.Dimensions)));dimensions.SetValue(TextBlock.FontSizeProperty,12.0);dimensions.SetValue(TextBlock.ForegroundProperty,Ui.Muted);dimensions.SetValue(FrameworkElement.MarginProperty,new Thickness(0,5,0,0));metadata.AppendChild(dimensions);card.AppendChild(metadata);template.VisualTree=card;list.ItemTemplate=template;
+        side.Children.Add(list);root.Children.Add(documentHost);
+        ShowEmpty();Working=true;
+        list.SelectionChanged+=async(_,_)=>{if(syncSelection||working)return;if(list.SelectedItem is CaptureEntry entry)await SelectAsync(entry);};
+        history.Entries.CollectionChanged+=(_,_)=>UpdateCount();UpdateCount();
+        launcher=new LauncherWindow(Capture,ShowResults,ShowSettings,m=>hotkeys?.Current.FirstOrDefault(s=>s.Mode==m)?.ToString()??"단축키 미등록");
+        var menu=new Forms.ContextMenuStrip();
+        menu.Items.Add("캡처 도구 열기",null,(_,_)=>Dispatcher.Invoke(()=>{launcher.Show();launcher.Activate();}));
+        foreach(var mode in Enum.GetValues<CaptureMode>()){var m=mode;menu.Items.Add(ModeLabel(m),null,(_,_)=>Dispatcher.Invoke(()=>Capture(m)));}
+        menu.Items.Add("최근 캡처 열기",null,(_,_)=>Dispatcher.Invoke(ShowResults));
+        menu.Items.Add("단축키 설정",null,(_,_)=>Dispatcher.Invoke(ShowSettings));
+        menu.Items.Add("업데이트 확인",null,(_,_)=>Dispatcher.Invoke(()=>_ = CheckUpdatesAsync(true)));
+        menu.Items.Add("종료",null,(_,_)=>Dispatcher.Invoke(Quit));
+        tray=new Forms.NotifyIcon{Text="u캡처 · 영역 / 전체 / 창",Icon=Brand.TrayIcon,Visible=true,ContextMenuStrip=menu};
+        tray.DoubleClick+=(_,_)=>Dispatcher.Invoke(()=>{launcher.Show();launcher.Activate();});
+        SourceInitialized+=(_,_)=>{source=HwndSource.FromHwnd(new WindowInteropHelper(this).Handle);source.AddHook(Hook);hotkeys=new HotkeyManager(source.Handle);};
+        Loaded+=async(_,_)=>{
+            if(initialized)return;initialized=true;
+            try{await history.LoadAsync();if(hotkeys!=null){if(!hotkeys.Apply(hotkeys.Load(),false,out var error)){if(RuntimeOptions.IsSmokeTest)throw new InvalidOperationException(error);MessageBox.Show(this,error+"\n설정에서 다른 조합을 선택하세요.","단축키 등록");}RefreshHotkeyLabels();}
+                if(history.Entries.Count>0)await DisplayAsync(history.Entries[0]);status.Text=history.Warning??"준비됨 · 영역 단축키를 누르면 즉시 드래그 화면이 열립니다.";
+            }catch(Exception ex){initialization.TrySetException(ex);if(!RuntimeOptions.IsSmokeTest)MessageBox.Show(this,"초기화 실패: "+ex.Message);}
+            finally{Working=false;initialization.TrySetResult(true);if(!RuntimeOptions.IsSmokeTest){Hide();launcher.Show();updateTimer.Tick+=async(_,_)=>await CheckUpdatesAsync(false);updateTimer.Start();_ = CheckUpdatesAsync(false);}}
+        };
+        Closing+=async(_,e)=>{if(quitting)return;e.Cancel=true;if(working){Hide();return;}Working=true;try{await FlushAsync();Hide();}catch(Exception ex){MessageBox.Show(this,"최근 캡처 보관 실패: "+ex.Message);}finally{Working=false;}};
+        Closed+=(_,_)=>{updateTimer.Stop();hotkeys?.Dispose();source?.RemoveHook(Hook);tray.Dispose();};
+    }
+    internal static string ModeLabel(CaptureMode mode)=>mode switch{CaptureMode.Region=>"영역 캡처",CaptureMode.FullScreen=>"전체 화면",_=>"창 캡처"};
+    void UpdateCount()=>count.Text=$"{history.Entries.Count} / {HistoryStore.Limit}개 · 최신순";
+    void RefreshHotkeyLabels(){newCaptureButton.ToolTip=hotkeys==null?"새 캡처":string.Join("\n",hotkeys.Current.Select(key=>ModeLabel(key.Mode)+": "+key));}
+    IntPtr Hook(IntPtr h,int msg,IntPtr w,IntPtr l,ref bool handled){int id=w.ToInt32();if(msg==0x312&&id>=100&&id<=102){handled=true;if(settings==null)Capture((CaptureMode)(id-100));}return IntPtr.Zero;}
+    void ShowResults(){if(working)return;launcher.Hide();Show();WindowState=WindowState.Normal;Activate();}
+    void ShowEmpty(){editor=null;current=null;documentHost.Content=new TextBlock{Text="캡처할 화면을 선택하세요\n\n영역 · 전체 화면 · 창\n\n최근 캡처는 오른쪽에서 다시 열 수 있습니다.",TextAlignment=TextAlignment.Center,FontSize=21,Foreground=Brushes.SlateGray,VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center};}
+    void ShowSettings(){if(working||hotkeys==null)return;if(settings!=null){settings.Activate();return;}launcher.Hide();Show();settings=new SettingsWindow(hotkeys){Owner=this};hotkeys.Suspend();try{settings.ShowDialog();}finally{settings=null;if(!hotkeys.Resume(out var error))MessageBox.Show(this,error,"단축키 재등록");RefreshHotkeyLabels();}}
+    async Task FlushAsync(){if(current!=null&&editor?.Dirty==true){await history.UpdateAsync(current,editor.Render());editor.MarkClean();list.Items.Refresh();}}
+    async Task DisplayAsync(CaptureEntry entry){var image=await Task.Run(()=>BitmapTools.Load(entry.Path));editor=new EditorSurface(image,CropResult);current=entry;documentHost.Content=editor;syncSelection=true;list.SelectedItem=entry;list.ScrollIntoView(entry);syncSelection=false;status.Text=$"{entry.Label} · {image.PixelWidth} × {image.PixelHeight} px · 최근 캡처는 이 PC에 보관됩니다.";}
+    async Task SelectAsync(CaptureEntry entry){if(entry==current)return;Working=true;try{await FlushAsync();await DisplayAsync(entry);}catch(Exception ex){syncSelection=true;list.SelectedItem=current;syncSelection=false;MessageBox.Show(this,"캡처 열기 실패: "+ex.Message);}finally{Working=false;}}
+    async Task AddAsync(BitmapSource image){var entry=await history.AddAsync(image);await DisplayAsync(entry);if(history.Warning!=null)status.Text=history.Warning;Show();WindowState=WindowState.Normal;Activate();}
+    async void Capture(CaptureMode mode){
+        if(working)return;Working=true;bool wasVisible=IsVisible,launcherVisible=launcher.IsVisible;var previousState=WindowState;
+        try{
+            await FlushAsync();Hide();launcher.Hide();await Task.Delay(90);
+            var bounds=Forms.SystemInformation.VirtualScreen;var targets=mode==CaptureMode.Window?Native.Windows():new System.Collections.Generic.List<WindowTarget>();
+            var screenshot=await Task.Run(()=>Native.Snapshot(bounds));BitmapSource? image=screenshot;
+            if(mode!=CaptureMode.FullScreen){var overlay=new SelectionWindow(screenshot,bounds,mode,targets);image=overlay.ShowDialog()==true?overlay.Result:null;}
+            if(image!=null)await AddAsync(image);else if(wasVisible){Show();WindowState=previousState;}else if(launcherVisible)launcher.Show();
+        }catch(Exception ex){if(wasVisible){Show();WindowState=previousState;}else if(launcherVisible)launcher.Show();MessageBox.Show("캡처 실패: "+ex.Message,"u캡처");}
+        finally{Working=false;}
+    }
+    async void OpenImage(){if(working)return;var dialog=new Microsoft.Win32.OpenFileDialog{Filter="이미지|*.png;*.jpg;*.jpeg;*.bmp"};if(dialog.ShowDialog(this)!=true)return;Working=true;try{await FlushAsync();var image=await Task.Run(()=>BitmapTools.Detach(BitmapTools.Load(dialog.FileName)));await AddAsync(image);}catch(Exception ex){MessageBox.Show(this,"열기 실패: "+ex.Message);}finally{Working=false;}}
+    async void CropResult(BitmapSource image){if(working)return;Working=true;try{await FlushAsync();await AddAsync(image);}catch(Exception ex){MessageBox.Show(this,"자르기 실패: "+ex.Message);}finally{Working=false;}}
+    async void DeleteSelected(){if(working||current==null)return;Working=true;try{var entry=current;await history.RemoveAsync(entry);ShowEmpty();if(history.Entries.Count>0)await DisplayAsync(history.Entries[0]);}catch(Exception ex){MessageBox.Show(this,"삭제 실패: "+ex.Message);}finally{Working=false;}}
+    async void ClearHistory(){if(working)return;if(MessageBox.Show(this,"최근 캡처 30개와 편집한 내용을 모두 삭제할까요? 별도로 저장한 파일은 유지됩니다.","최근 캡처 삭제",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;Working=true;try{await history.ClearAsync();ShowEmpty();}catch(Exception ex){MessageBox.Show(this,"삭제 실패: "+ex.Message);}finally{Working=false;}}
+    internal async Task ValidateRuntimeAsync(string output,System.Collections.Generic.IDictionary<string,string> results)
+    {
+        if(hotkeys?.Current.Length!=3)throw new InvalidOperationException("Three capture hotkeys were not registered.");
+        results["HotkeyRegistration"]="passed";
+        if(!tray.Visible)throw new InvalidOperationException("Tray icon is not active.");
+        results["Tray"]="passed";
+        launcher.Show();
+        await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ContextIdle);
+        RuntimeSmoke.SaveWindow(launcher,Path.Combine(output,"launcher.png"));
+        results["LauncherRendered"]="passed";
+        launcher.Hide();
+        var bounds=Forms.SystemInformation.VirtualScreen;
+        var screenshot=Native.Snapshot(bounds);
+        if(screenshot.PixelWidth!=bounds.Width||screenshot.PixelHeight!=bounds.Height)throw new InvalidOperationException("Desktop capture dimensions differ.");
+        results["NativeDesktopCapture"]="passed";
+        await AddAsync(screenshot);
+        await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ContextIdle);
+        RuntimeSmoke.SaveWindow(this,Path.Combine(output,"editor.png"));
+        if(current==null||editor==null||history.Entries.Count!=1)throw new InvalidOperationException("Captured image was not opened in the editor.");
+        results["EditorRendered"]="passed";
+        await BitmapTools.CopyAsync(editor.Render());
+        var copied=Clipboard.GetImage();
+        if(copied==null||copied.PixelWidth!=screenshot.PixelWidth)throw new InvalidOperationException("Clipboard export failed.");
+        results["Clipboard"]="passed";
+        await history.ClearAsync();
+        results["IsolatedHistoryCleanup"]="passed";
+    }
+    async Task CheckUpdatesAsync(bool manual)
+    {
+        if(quitting)return;
+        try
+        {
+            updateStatus.Text="패치 확인 중…";
+            var result=await updates.CheckAsync(percent=>Dispatcher.InvokeAsync(()=>updateStatus.Text=$"패치 다운로드 {percent}%"));
+            if(result==UpdateResult.Busy)return;
+            if(result==UpdateResult.Ready)
+            {
+                updateStatus.Text="새 패치 준비 완료";restartUpdate.Visibility=Visibility.Visible;
+                tray.BalloonTipTitle="u캡처 업데이트";tray.BalloonTipText="새 패치를 받았습니다. 업데이트 후 재시작하거나 다음 실행 때 적용할 수 있습니다.";tray.ShowBalloonTip(5000);
+                if(manual){ShowResults();if(MessageBox.Show(this,"새 패치가 준비되었습니다. 편집 내용을 보관하고 지금 재시작할까요?","u캡처 업데이트",MessageBoxButton.YesNo)==MessageBoxResult.Yes)await ApplyUpdateAsync();}
+            }
+            else
+            {
+                updateStatus.Text=result==UpdateResult.UpToDate?"최신 버전":"개발용 실행";
+                if(manual)MessageBox.Show(this,result==UpdateResult.UpToDate?"최신 버전입니다.":"자동 업데이트는 GitHub Releases에서 설치한 u캡처에서 사용할 수 있습니다.","u캡처 업데이트");
+            }
+        }
+        catch(Exception ex)
+        {
+            updateStatus.Text="패치 확인 실패 · 기존 기능은 계속 사용 가능";
+            if(manual)MessageBox.Show(this,"업데이트를 확인하지 못했습니다.\n"+ex.Message,"u캡처 업데이트");
+        }
+    }
+    async Task ApplyUpdateAsync()
+    {
+        if(working||settings!=null){updateStatus.Text="현재 작업이 끝난 뒤 재시작하세요.";return;}
+        if(!updates.IsReady)return;
+        Working=true;
+        try
+        {
+            await FlushAsync();
+            updates.ScheduleApply();
+            quitting=true;Close();Application.Current.Shutdown();
+        }
+        catch(Exception ex){MessageBox.Show(this,"패치 적용을 시작하지 못했습니다: "+ex.Message);}
+        finally{Working=false;}
+    }
+    async void Quit(){if(working)return;Working=true;try{await FlushAsync();quitting=true;Close();Application.Current.Shutdown();}catch(Exception ex){MessageBox.Show("종료 전 저장 실패: "+ex.Message);}finally{Working=false;}}
+}
