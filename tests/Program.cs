@@ -22,6 +22,15 @@ internal static class SmokeTests {
             Check(CaptureGeometry.Selection(20,30,-50,-60,new Drawing.Rectangle(-1920,-1080,3840,2160))==new Drawing.Rectangle(-50,-60,70,90),"reverse drag across negative monitor coordinates");
             Check(CaptureGeometry.Selection(-3000,-3000,4000,4000,new Drawing.Rectangle(-1920,0,3840,1080))==new Drawing.Rectangle(-1920,0,3840,1080),"selection clipped to virtual desktop");
             Check(HotkeyManager.Validate(HotkeySpec.Defaults())==null,"default keys valid");
+            Check(HotkeySpec.Defaults().All(s=>s.Modifiers==7),"defaults avoid Windows Ctrl Shift number view shortcuts");
+            var legacy=HotkeySpec.Defaults().Select(s=>s with{Modifiers=6}).ToArray();
+            Check(HotkeyManager.NormalizeStored(legacy).All(s=>s.Modifiers==7),"legacy defaults migrate to safer combination");
+            var custom=HotkeySpec.Defaults().Select(s=>s with{Modifiers=6,VirtualKey=0x70+(int)s.Mode}).ToArray();
+            Check(HotkeyManager.NormalizeStored(custom).SequenceEqual(custom),"valid user custom shortcuts are preserved");
+            foreach(var key in new[]{new HotkeySpec(CaptureMode.Region,6,0x32),new HotkeySpec(CaptureMode.Region,8,0x4C),new HotkeySpec(CaptureMode.Region,1,0x73),new HotkeySpec(CaptureMode.Region,3,0x2E)}){
+                var forbidden=HotkeySpec.Defaults();forbidden[0]=key;
+                Check(HotkeyManager.Validate(forbidden)!=null,"Windows reserved shortcut is rejected: "+key);
+            }
             Check(HotkeyManager.Validate(new HotkeySpec[]{null!,null!,null!})!=null,"corrupt key entries rejected without startup crash");
             var duplicate=HotkeySpec.Defaults();duplicate[1]=duplicate[1] with{VirtualKey=duplicate[0].VirtualKey};Check(HotkeyManager.Validate(duplicate)!=null,"duplicate keys rejected");
             var plain=HotkeySpec.Defaults();plain[0]=plain[0] with{Modifiers=0,VirtualKey=65};Check(HotkeyManager.Validate(plain)!=null,"unmodified typing keys rejected");
@@ -84,6 +93,7 @@ internal static class SmokeTests {
             }
             store.ClearAsync().GetAwaiter().GetResult();Check(store.Entries.Count==0&&Directory.GetFiles(directory,"*.png").Length==0&&Directory.GetFiles(directory,"*.png.tmp").Length==0,"clear removes corrupt and interrupted captures");
             Check(File.Exists(Path.Combine(directory,"keep.txt")),"clear preserves unrelated files");
+            Check(Directory.GetFiles(exports).Length==5,"clearing cache does not delete exported copies");
             bool largeRejected=false;try{BitmapTools.ValidateDimensions(100000,100000);}catch(InvalidDataException){largeRejected=true;}Check(largeRejected,"oversized image is rejected before allocating pixels");
             BitmapTools.CopyAsync(image).GetAwaiter().GetResult();Check(Clipboard.ContainsImage(),"private clipboard retains image paste support");
             foreach(string format in new[]{"CanIncludeInClipboardHistory","CanUploadToCloudClipboard"}){

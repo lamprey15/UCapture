@@ -44,6 +44,7 @@ internal static class RuntimeSmoke
                     await window.ValidateRuntimeAsync(outputDirectory, results);
                     results["Overall"] = "passed";
                     exitCode = 0;
+                    window.ValidateQuitAction(results);
                 }
                 catch (Exception ex)
                 {

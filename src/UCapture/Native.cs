@@ -18,6 +18,8 @@ internal static class Native {
     [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr h);
     [DllImport("user32.dll")] internal static extern bool GetCursorPos(out NativePoint point);
     [DllImport("user32.dll")] internal static extern bool SetWindowPos(IntPtr h,IntPtr after,int x,int y,int w,int height,uint flags);
+    [DllImport("user32.dll")] internal static extern bool SetCursorPos(int x,int y);
+    [DllImport("user32.dll",EntryPoint="mouse_event")] internal static extern void MouseEvent(uint flags,uint x,uint y,uint data,UIntPtr extra);
     delegate bool EnumProc(IntPtr h,IntPtr p);
     [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc callback,IntPtr p);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
