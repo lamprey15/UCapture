@@ -24,7 +24,7 @@ internal static class Native {
     [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc callback,IntPtr p);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
     [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
-    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h,out NativeRect rect);
+    [DllImport("user32.dll")] internal static extern bool GetWindowRect(IntPtr h,out NativeRect rect);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h,out uint pid);
     [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h,int attr,out NativeRect rect,int size);
     [DllImport("dwmapi.dll",EntryPoint="DwmGetWindowAttribute")] static extern int GetCloaked(IntPtr h,int attr,out int value,int size);

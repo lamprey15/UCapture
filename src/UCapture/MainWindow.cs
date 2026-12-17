@@ -34,7 +34,7 @@ public sealed class MainWindow : Wpf.Ui.Controls.FluentWindow {
         System.Windows.Shell.WindowChrome.SetIsHitTestVisibleInChrome(header,true);
         header.MouseLeftButtonDown+=(_,e)=>{
             DependencyObject? node=e.OriginalSource as DependencyObject;
-            while(node!=null&&node!=header){if(node is Control)return;node=VisualTreeHelper.GetParent(node);}
+            while(node!=null&&node!=header){if(node is Control)return;node=node is Visual?VisualTreeHelper.GetParent(node):LogicalTreeHelper.GetParent(node);}
             if(e.ButtonState==MouseButtonState.Pressed&&Mouse.LeftButton==MouseButtonState.Pressed){e.Handled=true;DragMove();}
         };
         header.Children.Add(new TextBlock{Text="u캡처",FontSize=18,FontWeight=FontWeights.Bold,Foreground=Ui.Accent,Margin=new Thickness(16,8,20,8),VerticalAlignment=VerticalAlignment.Center});
@@ -79,16 +79,23 @@ public sealed class MainWindow : Wpf.Ui.Controls.FluentWindow {
         menu.Items.Add("종료",null,(_,_)=>Dispatcher.Invoke(Quit));
         tray=new Forms.NotifyIcon{Text="u캡처 · 영역 / 전체 / 창",Icon=Brand.TrayIcon,Visible=true,ContextMenuStrip=menu};
         tray.DoubleClick+=(_,_)=>Dispatcher.Invoke(()=>{launcher.RestoreAndShow();});
-        SourceInitialized+=(_,_)=>{source=HwndSource.FromHwnd(new WindowInteropHelper(this).Handle);source.AddHook(Hook);hotkeys=new HotkeyManager(source.Handle);};
+        SourceInitialized+=(_,_)=>EnsureHotkeySource();
         Loaded+=async(_,_)=>{
             if(initialized)return;initialized=true;
-            try{if(hotkeys!=null){if(!hotkeys.Apply(hotkeys.Load(),false,out var error)){if(RuntimeOptions.IsSmokeTest)throw new InvalidOperationException(error);MessageBox.Show(this,error+"\n설정에서 다른 조합을 선택하세요.","단축키 등록");}RefreshHotkeyLabels();}
+            try{EnsureHotkeySource();if(hotkeys!=null){if(!hotkeys.Apply(hotkeys.Load(),false,out var error)){if(RuntimeOptions.IsSmokeTest)throw new InvalidOperationException(error);MessageBox.Show(this,error+"\n설정에서 다른 조합을 선택하세요.","단축키 등록");}RefreshHotkeyLabels();}
                 await history.LoadAsync();if(history.Entries.Count>0)await DisplayAsync(history.Entries[0]);status.Text=history.Warning??"준비됨 · 영역 단축키를 누르면 즉시 드래그 화면이 열립니다.";
             }catch(Exception ex){initialization.TrySetException(ex);if(!RuntimeOptions.IsSmokeTest)MessageBox.Show(this,"초기화 실패: "+ex.Message);}
             finally{Working=false;initialization.TrySetResult(true);if(!RuntimeOptions.IsSmokeTest){Hide();launcher.RestoreAndShow();updateTimer.Tick+=async(_,_)=>await CheckUpdatesAsync(false);updateTimer.Start();_ = CheckUpdatesAsync(false);}}
         };
         Closing+=async(_,e)=>{if(quitting)return;e.Cancel=true;if(working){Hide();return;}Working=true;try{await FlushAsync();Hide();}catch(Exception ex){MessageBox.Show(this,"최근 캡처 보관 실패: "+ex.Message);}finally{Working=false;}};
         Closed+=(_,_)=>{updateTimer.Stop();hotkeys?.Dispose();source?.RemoveHook(Hook);tray.Dispose();};
+    }
+    void EnsureHotkeySource(){
+        if(hotkeys!=null)return;
+        var helper=new WindowInteropHelper(this);var handle=helper.Handle;
+        if(handle==IntPtr.Zero)handle=helper.EnsureHandle();
+        source=HwndSource.FromHwnd(handle)??throw new InvalidOperationException("Capture window handle is not ready");
+        source.AddHook(Hook);hotkeys=new HotkeyManager(handle);
     }
     internal static string ModeLabel(CaptureMode mode)=>mode switch{CaptureMode.Region=>"영역 캡처",CaptureMode.FullScreen=>"전체 화면",_=>"창 캡처"};
     void UpdateCount()=>count.Text=$"{history.Entries.Count} / {HistoryStore.Limit}개 · 최신순";

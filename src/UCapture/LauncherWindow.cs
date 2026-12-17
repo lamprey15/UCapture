@@ -54,7 +54,8 @@ internal sealed class LauncherWindow : Wpf.Ui.Controls.FluentWindow
         if(!RuntimeOptions.IsSmokeTest)throw new InvalidOperationException("Validation only");
         await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         Native.GetCursorPos(out var cursor);
-        double beforeX=Left,beforeY=Top;
+        var handle=new System.Windows.Interop.WindowInteropHelper(this).Handle;
+        if(!Native.GetWindowRect(handle,out var before))throw new InvalidOperationException("Cannot read launcher position");
         var point=dragSurface.PointToScreen(new Point(35,18));
         var motion=Task.Run(async()=>{
             try{
@@ -65,7 +66,7 @@ internal sealed class LauncherWindow : Wpf.Ui.Controls.FluentWindow
         try{
             Native.SetCursorPos((int)point.X,(int)point.Y);Native.MouseEvent(0x0002,0,0,0,UIntPtr.Zero);
             await motion;await Task.Delay(150);
-            if(Math.Abs(Left-beforeX)<3&&Math.Abs(Top-beforeY)<3)throw new InvalidOperationException("Launcher mouse drag did not move the window");
+            if(!Native.GetWindowRect(handle,out var after)||(Math.Abs(after.Left-before.Left)<3&&Math.Abs(after.Top-before.Top)<3))throw new InvalidOperationException("Launcher mouse drag did not move the window");
         }finally{Native.MouseEvent(0x0004,0,0,0,UIntPtr.Zero);Native.SetCursorPos(cursor.X,cursor.Y);}
         MinimizeButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ApplicationIdle);
