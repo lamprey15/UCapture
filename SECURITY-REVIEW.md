@@ -70,3 +70,6 @@ https://github.com/lamprey15/UCapture/actions/runs/49733923799
 ## 0.6.0 UI 라이브러리 추가
 
 WPF-UI 4.3.0 및 전이 종속성을 NuGet 취약점 조회 대상에 포함했습니다. https://github.com/lamprey15/UCapture/actions/runs/49741735946 에서 조회와 기존 보안/기능 검사, 실제 앱 및 설치된 앱 검사를 통과했습니다. 알려진 NuGet 취약점 조회 통과를 전체 보안 인증으로 표현하지 않습니다. 로컬 보관, 캡처 업로드 없음, 클립보드 제외 표식은 유지합니다. MIT 고지는 설치 폴더 Licenses에 포함됩니다.
+
+## 2026-12-18 후속 점검
+0.6.1의 실제 실행/설치 검사와 50개 기능·안전성 단위검사, 남은 문제 및 솔루션은 [후속 보고서](SECURITY-REVIEW-20261218.md)를 참고하세요.

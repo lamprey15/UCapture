@@ -1,3 +1,14 @@
+# 0.6.1 창 제어·보안 검사 · 2026-12-18
+
+코드 작성·Windows 빌드·기능/안전성 단위검사 50개·실제 exe·설치/바로가기/설치된 exe·Releases 배포가 완료됐습니다.
+검증: https://github.com/lamprey15/UCapture/actions/runs/50188226672
+배포: https://github.com/lamprey15/UCapture/releases/tag/v0.6.1
+상세 결과·미실행 항목·솔루션: SECURITY-REVIEW-20261218.md
+
+실제 마우스로 실행 팝업 이동, 두 창의 최소화/닫기/복원, 종료 후 단축키 해제를 확인했습니다. 초기 창 준비 순서 문제로 실패한 첫 작업은 배포를 중단하고 수정 후 통과했습니다. NuGet 조회에서 취약 패키지 보고는 없었지만 전체 보안 인증이 아닙니다.
+
+아래는 이전 기록입니다.
+
 # 0.6.0 WPF UI 적용 · 2026-12-16
 
 배포: https://github.com/lamprey15/UCapture/releases/tag/v0.6.0

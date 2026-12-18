@@ -2,7 +2,7 @@
 
 Windows에서 영역·전체 화면·창을 캡처하고 화살표·텍스트로 설명을 붙이는 도구입니다. 밝은 Windows 기본형 A안 디자인을 적용했습니다.
 
-**0.6.0 설치파일을 게시했습니다. Windows 자동 환경에서 빌드·기능·앱 실행·설치·바로가기 검사를 통과했습니다.**
+**0.6.1 설치파일을 게시했습니다. Windows 자동 환경에서 빌드·기능·앱 실행·설치·바로가기 검사를 통과했습니다.**
 
 ## 기능
 
@@ -16,11 +16,11 @@ Windows에서 영역·전체 화면·창을 캡처하고 화살표·텍스트로
 
 ## 설치
 
-[Windows x64 설치파일 다운로드](https://github.com/lamprey15/UCapture/releases/download/v0.6.0/lamprey15.UCapture-win-Setup.exe) → 설치 → 바탕화면의 u캡처 아이콘을 실행하세요. SDK 설치나 Setup-and-Run.cmd 실행은 필요하지 않습니다.
+[Windows x64 설치파일 다운로드](https://github.com/lamprey15/UCapture/releases/download/v0.6.1/lamprey15.UCapture-win-Setup.exe) → 설치 → 바탕화면의 u캡처 아이콘을 실행하세요. SDK 설치나 Setup-and-Run.cmd 실행은 필요하지 않습니다.
 
-기본 단축키는 영역 Ctrl+Shift+2, 전체 화면 Ctrl+Shift+3, 창 Ctrl+Shift+4입니다. 앱이 실행된 상태에서 동작하며 단축키 설정에서 변경할 수 있습니다.
+기본 단축키는 영역 Ctrl+Alt+Shift+2, 전체 화면 Ctrl+Alt+Shift+3, 창 Ctrl+Alt+Shift+4입니다. 앱이 실행된 상태에서 동작하며 단축키 설정에서 변경할 수 있습니다.
 
-[배포 페이지](https://github.com/lamprey15/UCapture/releases/tag/v0.6.0) · [성공한 검증 작업](https://github.com/lamprey15/UCapture/actions/runs/49683153917)
+[배포 페이지](https://github.com/lamprey15/UCapture/releases/tag/v0.6.1) · [성공한 검증 작업](https://github.com/lamprey15/UCapture/actions/runs/49683153917)
 
 설치형 앱은 패치를 확인·다운로드하고 재시작해 적용하도록 구현했습니다. 두 버전 사이 실제 업데이트 적용/재시작 검증은 아직 완료하지 않았습니다.
 
@@ -84,3 +84,11 @@ Windows 휠 메시지의 64비트 값 변환 overflow를 수정했습니다. 캡
 [적용 내용과 검증](FLUENT-UI.md) · [Windows 검증](https://github.com/lamprey15/UCapture/actions/runs/49741735946)
 
 앱의 업데이트를 확인하고 재시작한 뒤 창 제목의 0.6.0 표시로 확인할 수 있습니다. 추가 SDK 설치는 필요하지 않습니다.
+
+## 0.6.1 창 이동·최소화·닫기·종료
+
+실행 팝업과 결과창의 제목 영역을 드래그해 이동할 수 있습니다. −는 최소화, ×는 창만 닫기(단축키 유지), 프로그램 종료/종료는 편집 내용을 보관하고 단축키를 해제한 뒤 완전히 종료합니다. 아이콘을 다시 실행하면 기존 창을 복원합니다.
+
+기본 단축키는 Windows 보기 전환과 겹치지 않도록 Ctrl+Alt+Shift+2/3/4로 바꿨습니다. 이전 기본값은 자동 전환하고 유효한 사용자 지정은 유지합니다. 창이 열린 뒤 단축키를 사용하세요.
+
+[50개 기능·안전성 검사 및 보안 보고서](SECURITY-REVIEW-20261218.md) · [실제 Windows 검증](https://github.com/lamprey15/UCapture/actions/runs/50188226672)
