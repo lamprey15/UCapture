@@ -20,7 +20,7 @@ internal static class OcrService {
             string path=Path.Combine(root,name);
             if(!File.Exists(path))path=Path.Combine(root,"runtimes","win-x64","native",name);
             if(!File.Exists(path))throw new FileNotFoundException("설치된 OCR 라이브러리가 없습니다. 다시 설치하세요.",name);
-            modules.Add(NativeLibrary.Load(path,typeof(OcrService).Assembly,DllImportSearchPath.DllLoadDir|DllImportSearchPath.System32));
+            modules.Add(NativeLibrary.Load(path,typeof(OcrService).Assembly,DllImportSearchPath.UseDllDirectoryForDependencies|DllImportSearchPath.System32));
         }
         return modules.ToArray();
     });
