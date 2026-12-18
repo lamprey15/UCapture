@@ -33,6 +33,10 @@ internal sealed class OcrResultWindow : Wpf.Ui.Controls.FluentWindow {
         Ui.Add(actions,"전체 선택",()=>{ResultText.Focus();ResultText.SelectAll();});
         Ui.Add(actions,"줄바꿈 정리",()=>{ResultText.Text=OcrText.JoinLines(ResultText.Text);status.Text="줄바꿈을 공백으로 바꿨습니다. Ctrl+Z로 되돌릴 수 있습니다.";});
         Ui.Add(actions,"TXT 저장",Save);
+        DataObject.AddCopyingHandler(ResultText,(_,e)=>{
+            e.DataObject.SetData("CanIncludeInClipboardHistory",new MemoryStream(new byte[4]));
+            e.DataObject.SetData("CanUploadToCloudClipboard",new MemoryStream(new byte[4]));
+        });
         ResultText.Margin=new Thickness(12,0,12,0);root.Children.Add(ResultText);
         PreviewKeyDown+=async(_,e)=>{if(e.Key==Key.Escape){Close();e.Handled=true;}else if(e.Key==Key.C&&Keyboard.Modifiers==ModifierKeys.Control){e.Handled=true;await CopyAsync();}};
         ResultText.CommandBindings.Add(new CommandBinding(ApplicationCommands.Copy,async(_,e)=>{e.Handled=true;await CopyAsync();},(_,e)=>{e.CanExecute=actions.IsEnabled;e.Handled=true;}));

@@ -104,6 +104,7 @@ public sealed class EditorSurface : UserControl {
             dc.PushClip(new RectangleGeometry(new Rect(0,0,canvas.Width,canvas.Height)));
             dc.DrawRectangle(Brushes.White,null,new Rect(0,0,canvas.Width,canvas.Height));
             foreach(UIElement element in canvas.Children) {
+                if(tool=="텍스트 추출"&&element==active)continue;
                 double x=Canvas.GetLeft(element),y=Canvas.GetTop(element);
                 if(double.IsNaN(x))x=0;if(double.IsNaN(y))y=0;
                 dc.PushTransform(new TranslateTransform(x,y));dc.PushOpacity(element.Opacity);

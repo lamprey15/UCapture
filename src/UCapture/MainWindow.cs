@@ -38,7 +38,7 @@ public sealed class MainWindow : Wpf.Ui.Controls.FluentWindow {
             WindowActions.TitleMouseDown(this,e);
         };
         header.Children.Add(new TextBlock{Text="u캡처",FontSize=18,FontWeight=FontWeights.Bold,Foreground=Ui.Accent,Margin=new Thickness(16,8,20,8),VerticalAlignment=VerticalAlignment.Center});
-        newCaptureButton=Ui.Tool(header,"새 캡처","region",()=>{if(!working){launcher.RestoreAndShow();}});
+        newCaptureButton=Ui.Tool(header,"새 캡처","region",()=>{if(!working){launcher?.RestoreAndShow();}});
         var commands=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};DockPanel.SetDock(commands,Dock.Right);header.Children.Add(commands);
         Ui.Tool(commands,"업데이트","history",()=>_ = CheckUpdatesAsync(true));Ui.Tool(commands,"이미지 열기","open",OpenImage);Ui.Tool(commands,"단축키 설정","settings",ShowSettings);
         Ui.Tool(commands,"종료","exit",Quit);
@@ -161,7 +161,7 @@ public sealed class MainWindow : Wpf.Ui.Controls.FluentWindow {
         await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ContextIdle);
         RuntimeSmoke.SaveWindow(launcher,Path.Combine(output,"launcher.png"));
         results["LauncherRendered"]="passed";
-        await launcher.ValidateControlsAsync();results["LauncherDragMinimizeCloseRestore"]="passed";
+        await launcher.ValidateControlsAsync();results["LauncherDragMinimizeCloseRestore"]="passed";results["LauncherTitleDoubleClickAndMaximizeRestore"]="passed";
         launcher.Hide();
         // Relaunch the real executable while the first instance is hidden.
         Hide();

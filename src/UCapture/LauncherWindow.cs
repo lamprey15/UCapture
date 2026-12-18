@@ -70,6 +70,18 @@ internal sealed class LauncherWindow : Wpf.Ui.Controls.FluentWindow
             await motion;await Task.Delay(150);
             if(!Native.GetWindowRect(handle,out var after)||(Math.Abs(after.Left-before.Left)<3&&Math.Abs(after.Top-before.Top)<3))throw new InvalidOperationException("Launcher mouse drag did not move the window");
         }finally{Native.MouseEvent(0x0004,0,0,0,UIntPtr.Zero);Native.SetCursorPos(cursor.X,cursor.Y);}
+        var titlePoint=dragSurface.PointToScreen(new Point(35,18));
+        await Task.Run(async()=>{
+            Native.SetCursorPos((int)titlePoint.X,(int)titlePoint.Y);
+            for(int click=0;click<2;click++){
+                Native.MouseEvent(0x0002,0,0,0,UIntPtr.Zero);await Task.Delay(60);
+                Native.MouseEvent(0x0004,0,0,0,UIntPtr.Zero);await Task.Delay(60);
+            }
+        });
+        await Task.Delay(150);
+        if(WindowState!=WindowState.Maximized)throw new InvalidOperationException("Launcher title double click did not maximize");
+        MaximizeButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        if(WindowState!=WindowState.Normal)throw new InvalidOperationException("Launcher did not restore after double click");
         MaximizeButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         if(WindowState!=WindowState.Maximized)throw new InvalidOperationException("Launcher did not maximize");
         MinimizeButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
