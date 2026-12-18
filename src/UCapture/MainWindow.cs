@@ -14,7 +14,7 @@ namespace UCapture;
 public sealed class MainWindow : Wpf.Ui.Controls.FluentWindow {
     readonly HistoryStore history=new();readonly Forms.NotifyIcon tray;
     readonly ContentControl documentHost=new();readonly ListBox list=new();readonly TextBlock status=new();readonly TextBlock count=new();
-    readonly Button newCaptureButton;readonly Button minimizeResultButton;readonly Button closeResultButton;
+    readonly Button newCaptureButton;readonly Button minimizeResultButton;readonly Button closeResultButton;readonly Button maximizeResultButton;
     HotkeyManager? hotkeys;HwndSource? source;EditorSurface? editor;CaptureEntry? current;
     readonly TaskCompletionSource<bool> initialization=new(TaskCreationOptions.RunContinuationsAsynchronously);
     internal Task Initialization=>initialization.Task;
@@ -35,14 +35,15 @@ public sealed class MainWindow : Wpf.Ui.Controls.FluentWindow {
         header.MouseLeftButtonDown+=(_,e)=>{
             DependencyObject? node=e.OriginalSource as DependencyObject;
             while(node!=null&&node!=header){if(node is Control)return;node=node is Visual?VisualTreeHelper.GetParent(node):LogicalTreeHelper.GetParent(node);}
-            if(e.ButtonState==MouseButtonState.Pressed&&Mouse.LeftButton==MouseButtonState.Pressed){e.Handled=true;DragMove();}
+            WindowActions.TitleMouseDown(this,e);
         };
         header.Children.Add(new TextBlock{Text="u캡처",FontSize=18,FontWeight=FontWeights.Bold,Foreground=Ui.Accent,Margin=new Thickness(16,8,20,8),VerticalAlignment=VerticalAlignment.Center});
         newCaptureButton=Ui.Tool(header,"새 캡처","region",()=>{if(!working){launcher.RestoreAndShow();}});
         var commands=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};DockPanel.SetDock(commands,Dock.Right);header.Children.Add(commands);
         Ui.Tool(commands,"업데이트","history",()=>_ = CheckUpdatesAsync(true));Ui.Tool(commands,"이미지 열기","open",OpenImage);Ui.Tool(commands,"단축키 설정","settings",ShowSettings);
         Ui.Tool(commands,"종료","exit",Quit);
-        minimizeResultButton=Ui.Add(commands,"최소화",()=>WindowState=WindowState.Minimized);minimizeResultButton.Content="−";minimizeResultButton.Width=36;minimizeResultButton.Padding=new Thickness(6);minimizeResultButton.ToolTip="최소화";
+        minimizeResultButton=Ui.Add(commands,"최소화",()=>WindowActions.Minimize(this));minimizeResultButton.Content="−";minimizeResultButton.Width=36;minimizeResultButton.Padding=new Thickness(6);minimizeResultButton.ToolTip="최소화";
+        maximizeResultButton=WindowActions.AddMaximize(commands,this);
         closeResultButton=Ui.Add(commands,"닫기",Close);closeResultButton.Content="×";closeResultButton.Width=36;closeResultButton.Padding=new Thickness(6);closeResultButton.ToolTip="결과창만 닫기 · 단축키는 유지됩니다";
         var footerContent=new DockPanel();
         var updatePanel=new StackPanel{Orientation=Orientation.Horizontal};DockPanel.SetDock(updatePanel,Dock.Right);footerContent.Children.Add(updatePanel);updatePanel.Children.Add(updateStatus);updatePanel.Children.Add(restartUpdate);footerContent.Children.Add(status);
@@ -115,7 +116,7 @@ public sealed class MainWindow : Wpf.Ui.Controls.FluentWindow {
     async Task FlushAsync(){if(current!=null&&editor?.Dirty==true){await history.UpdateAsync(current,editor.Render());editor.MarkClean();list.Items.Refresh();}}
     async Task DisplayAsync(CaptureEntry entry){var image=await Task.Run(()=>BitmapTools.Load(entry.Path));editor=new EditorSurface(image,CropResult);current=entry;documentHost.Content=editor;syncSelection=true;list.SelectedItem=entry;list.ScrollIntoView(entry);syncSelection=false;status.Text=$"{entry.Label} · {image.PixelWidth} × {image.PixelHeight} px · 최근 캡처는 이 PC에 보관됩니다.";}
     async Task SelectAsync(CaptureEntry entry){if(entry==current)return;Working=true;try{await FlushAsync();await DisplayAsync(entry);}catch(Exception ex){syncSelection=true;list.SelectedItem=current;syncSelection=false;MessageBox.Show(this,"캡처 열기 실패: "+ex.Message);}finally{Working=false;}}
-    async Task AddAsync(BitmapSource image){var entry=await history.AddAsync(image);await DisplayAsync(entry);if(history.Warning!=null)status.Text=history.Warning;Show();WindowState=WindowState.Normal;FitResultWindow(image);Activate();}
+    async Task AddAsync(BitmapSource image){var entry=await history.AddAsync(image);await DisplayAsync(entry);if(history.Warning!=null)status.Text=history.Warning;WindowActions.Restore(this);if(WindowState==WindowState.Normal)FitResultWindow(image);Activate();}
     void FitResultWindow(BitmapSource image){
         var handle=new WindowInteropHelper(this).Handle;var screen=Forms.Screen.FromHandle(handle).WorkingArea;var dpi=VisualTreeHelper.GetDpi(this);
         var desired=Native.ResultWindowSize(image.PixelWidth,image.PixelHeight,screen.Size,dpi.DpiScaleX,dpi.DpiScaleY);
@@ -186,6 +187,14 @@ public sealed class MainWindow : Wpf.Ui.Controls.FluentWindow {
         var work=Forms.Screen.FromHandle(new WindowInteropHelper(this).Handle).WorkingArea;var dpi=VisualTreeHelper.GetDpi(this);
         if(ActualWidth*dpi.DpiScaleX>work.Width+2||ActualHeight*dpi.DpiScaleY>work.Height+2)throw new InvalidOperationException("Result window exceeds the monitor work area.");
         results["ResultWindowFitsMonitor"]="passed";
+        maximizeResultButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        if(WindowState!=WindowState.Maximized)throw new InvalidOperationException("Result did not maximize");
+        minimizeResultButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        WindowActions.Restore(this);
+        if(WindowState!=WindowState.Maximized)throw new InvalidOperationException("Result lost maximized state");
+        maximizeResultButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        if(WindowState!=WindowState.Normal)throw new InvalidOperationException("Result did not restore size");
+        results["ResultMaximizeRestore"]="passed";
         minimizeResultButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         if(WindowState!=WindowState.Minimized)throw new InvalidOperationException("Result window did not minimize");
@@ -198,6 +207,7 @@ public sealed class MainWindow : Wpf.Ui.Controls.FluentWindow {
         var copied=Clipboard.GetImage();
         if(copied==null||copied.PixelWidth!=screenshot.PixelWidth)throw new InvalidOperationException("Clipboard export failed.");
         results["Clipboard"]="passed";
+        await OcrRuntimeValidation.RunAsync(this,results);
         await history.ClearAsync();
         results["IsolatedHistoryCleanup"]="passed";
     }

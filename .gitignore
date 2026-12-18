@@ -12,3 +12,6 @@ validation/
 History/
 hotkeys.json
 *.png.tmp
+
+# Build-time verified local OCR models
+.build/

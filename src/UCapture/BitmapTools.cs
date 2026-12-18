@@ -21,6 +21,12 @@ internal static class BitmapTools {
     internal static void WriteImage(BitmapSource image,string path,bool jpeg=false){BitmapEncoder e=jpeg?new JpegBitmapEncoder{QualityLevel=95}:new PngBitmapEncoder();e.Frames.Add(BitmapFrame.Create(image));using var stream=File.Create(path);e.Save(stream);}
     internal static void AtomicPng(BitmapSource image,string path){var temp=path+".tmp";try{WriteImage(image,temp);File.Move(temp,path,true);}finally{if(File.Exists(temp))File.Delete(temp);}}
     internal static BitmapSource Thumbnail(BitmapSource image){double factor=Math.Min(1,200.0/image.PixelWidth);var t=new TransformedBitmap(image,new ScaleTransform(factor,factor));t.Freeze();return Detach(t);}
+    internal static async Task CopyTextAsync(string value){for(int i=0;;i++){try{
+            var data=new DataObject();data.SetText(value,TextDataFormat.UnicodeText);
+            data.SetData("CanIncludeInClipboardHistory",new MemoryStream(new byte[4]));
+            data.SetData("CanUploadToCloudClipboard",new MemoryStream(new byte[4]));
+            Clipboard.SetDataObject(data,true);return;
+        }catch(System.Runtime.InteropServices.COMException)when(i<3){await Task.Delay(70);}}}
     internal static async Task CopyAsync(BitmapSource image){for(int i=0;;i++){try{
             var data=new DataObject();data.SetImage(image);
             data.SetData("CanIncludeInClipboardHistory",new MemoryStream(new byte[4]));

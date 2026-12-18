@@ -55,6 +55,12 @@ internal static class SmokeTests {
             host=new Window{Content=editor,Width=900,Height=700,ShowInTaskbar=false,Title="uCapture export validation"};host.Show();host.UpdateLayout();
             host.Dispatcher.Invoke(()=>{},System.Windows.Threading.DispatcherPriority.ApplicationIdle);
             System.Threading.SynchronizationContext.SetSynchronizationContext(null);
+            Check(OcrService.Selection(new Point(120.8,90.4),new Point(-10,-5),400,300)==new Int32Rect(0,0,121,91),"OCR reverse drag clamps to image and retains edge pixels");
+            bool small=false;try{OcrService.ValidateRegion(1,1);}catch(InvalidDataException){small=true;}Check(small,"OCR rejects tiny selections");
+            bool huge=false;try{OcrService.ValidateRegion(int.MaxValue,int.MaxValue);}catch(InvalidDataException){huge=true;}Check(huge,"OCR region limit uses overflow safe arithmetic");
+            Check(OcrText.Normalize("  가\r\n나\r다  ")=="가\n나\n다","OCR text preserves normalized line breaks");
+            Check(OcrText.JoinLines(" 첫 줄\r\n\r\n 둘째 줄 ")=="첫 줄 둘째 줄","OCR join lines removes empty lines and preserves words");
+            FindButton(editor,"텍스트 추출").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Check(!editor.Dirty,"selecting OCR tool leaves the image unmodified");
             Check(editor.IsVisible,"editor is hosted in a visible Windows surface");
             var toolbarRows=Find<StackPanel>(editor,p=>p.Name=="EditorToolbar");Check(toolbarRows.Children.Count==2,"editor toolbar stays in two fixed rows");
             var topOptions=Find<StackPanel>(editor,p=>p.Name=="EditorTopOptions");
@@ -76,6 +82,7 @@ internal static class SmokeTests {
             Check(detail.SequenceEqual(exported),"PNG round trip preserves original pixels without compression loss");File.Delete(lossless);
             var canvas=Find<Canvas>(editor,c=>c.Name=="CaptureCanvas");canvas.LayoutTransform=new ScaleTransform(.5,.5);editor.UpdateLayout();
             var mask=new System.Windows.Shapes.Rectangle{Width=40,Height=40,Fill=Brushes.Black,IsHitTestVisible=false};Canvas.SetLeft(mask,20);Canvas.SetTop(mask,20);canvas.Children.Add(mask);
+            var selectedOcr=editor.PrepareOcrSelection(new Int32Rect(20,20,40,40));Check(Pixel(selectedOcr,10,10).Take(3).All(b=>b==0),"OCR sees flattened opaque masks instead of hidden original pixels");
             var output=editor.Render();Check(output.PixelWidth==400&&output.PixelHeight==300,"zoom does not change exported resolution");
             var masked=Pixel(output,30,30);var background=Pixel(output,200,200);
             Console.WriteLine("Export pixel diagnostics: mask="+string.Join(",",masked)+" background="+string.Join(",",background));
@@ -99,6 +106,11 @@ internal static class SmokeTests {
             foreach(string format in new[]{"CanIncludeInClipboardHistory","CanUploadToCloudClipboard"}){
                 var value=Clipboard.GetData(format);byte[]? bytes=value is MemoryStream stream?stream.ToArray():value as byte[];
                 Check(bytes!=null&&bytes.Length==4&&BitConverter.ToUInt32(bytes,0)==0,"clipboard opt out flag: "+format);
+            }
+            BitmapTools.CopyTextAsync("로컬 OCR 123").GetAwaiter().GetResult();Check(Clipboard.GetText()=="로컬 OCR 123","OCR text copies as Unicode");
+            foreach(string format in new[]{"CanIncludeInClipboardHistory","CanUploadToCloudClipboard"}){
+                var value=Clipboard.GetData(format);byte[]? bytes=value is MemoryStream stream?stream.ToArray():value as byte[];
+                Check(bytes!=null&&bytes.Length==4&&BitConverter.ToUInt32(bytes,0)==0,"OCR clipboard opt out flag: "+format);
             }
             Console.WriteLine("All smoke tests passed.");return 0;
         }catch(Exception ex){Console.Error.WriteLine(ex);return 1;}finally{host?.Close();application?.Shutdown();if(Directory.Exists(directory))Directory.Delete(directory,true);}

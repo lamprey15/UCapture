@@ -9,12 +9,13 @@ namespace UCapture;
 internal sealed class LauncherWindow : Wpf.Ui.Controls.FluentWindow
 {
     internal Button MinimizeButton {get;}
+    internal Button MaximizeButton {get;}
     internal Button CloseButton {get;}
     internal Button ExitButton {get;}
     readonly Border dragSurface;
     internal LauncherWindow(Action<CaptureMode> capture,Action recent,Action settings,Func<CaptureMode,string> shortcut,Action quit)
     {
-        Title="u캡처";Icon=Brand.WindowIcon;Width=580;Height=330;ResizeMode=ResizeMode.CanMinimize;WindowStartupLocation=WindowStartupLocation.CenterScreen;
+        Title="u캡처";Icon=Brand.WindowIcon;Width=580;Height=330;MinWidth=560;MinHeight=320;ResizeMode=ResizeMode.CanResize;WindowStartupLocation=WindowStartupLocation.CenterScreen;
         WindowStyle=WindowStyle.None;ExtendsContentIntoTitleBar=true;
         FontFamily=Ui.AppFont;FontSize=14;Background=Brushes.White;
         var frame=new DockPanel();Content=frame;
@@ -22,15 +23,16 @@ internal sealed class LauncherWindow : Wpf.Ui.Controls.FluentWindow
         System.Windows.Shell.WindowChrome.SetIsHitTestVisibleInChrome(chrome,true);
         DockPanel.SetDock(chrome,Dock.Top);frame.Children.Add(chrome);
         var windowButtons=new StackPanel{Orientation=Orientation.Horizontal};DockPanel.SetDock(windowButtons,Dock.Right);chrome.Children.Add(windowButtons);
-        MinimizeButton=Ui.Add(windowButtons,"최소화",()=>WindowState=WindowState.Minimized);
+        MinimizeButton=Ui.Add(windowButtons,"최소화",()=>WindowActions.Minimize(this));
         MinimizeButton.Content="−";MinimizeButton.Width=36;MinimizeButton.MinHeight=30;MinimizeButton.Padding=new Thickness(6);MinimizeButton.ToolTip="최소화";
+        MaximizeButton=WindowActions.AddMaximize(windowButtons,this);
         CloseButton=Ui.Add(windowButtons,"닫기",Close);
         CloseButton.Content="×";CloseButton.Width=36;CloseButton.MinHeight=30;CloseButton.Padding=new Thickness(6);CloseButton.ToolTip="창만 닫기 · 단축키는 유지됩니다";
         var brand=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};
         brand.Children.Add(new Image{Source=Brand.WindowIcon,Width=20,Height=20,Margin=new Thickness(4,0,9,0)});
         brand.Children.Add(new TextBlock{Text="u캡처",FontSize=16,FontWeight=FontWeights.SemiBold,VerticalAlignment=VerticalAlignment.Center});
         dragSurface=new Border{Name="LauncherDragSurface",Background=Brushes.Transparent,Child=brand,ToolTip="여기를 드래그해서 창을 옮기세요"};
-        dragSurface.MouseLeftButtonDown+=(_,e)=>{if(e.ButtonState==MouseButtonState.Pressed&&Mouse.LeftButton==MouseButtonState.Pressed){e.Handled=true;DragMove();}};
+        dragSurface.MouseLeftButtonDown+=(_,e)=>WindowActions.TitleMouseDown(this,e);
         chrome.Children.Add(dragSurface);
         var root=new StackPanel {Margin=new Thickness(12,6,12,12)};frame.Children.Add(root);
         root.Children.Add(new TextBlock{Text="새 캡처",FontSize=22,FontWeight=FontWeights.SemiBold,Margin=new Thickness(4,0,0,4)});
@@ -48,7 +50,7 @@ internal sealed class LauncherWindow : Wpf.Ui.Controls.FluentWindow
         ExitButton=Ui.Tool(bottom,"프로그램 종료","exit",quit);ExitButton.Foreground=Brushes.Crimson;ExitButton.ToolTip="편집 내용을 보관하고 단축키를 해제한 뒤 종료";
         Closing+=(_,e)=>{e.Cancel=true;Hide();};
     }
-    internal void RestoreAndShow(){WindowState=WindowState.Normal;Show();Activate();}
+    internal void RestoreAndShow()=>WindowActions.Restore(this);
     internal async Task ValidateControlsAsync()
     {
         if(!RuntimeOptions.IsSmokeTest)throw new InvalidOperationException("Validation only");
@@ -68,6 +70,12 @@ internal sealed class LauncherWindow : Wpf.Ui.Controls.FluentWindow
             await motion;await Task.Delay(150);
             if(!Native.GetWindowRect(handle,out var after)||(Math.Abs(after.Left-before.Left)<3&&Math.Abs(after.Top-before.Top)<3))throw new InvalidOperationException("Launcher mouse drag did not move the window");
         }finally{Native.MouseEvent(0x0004,0,0,0,UIntPtr.Zero);Native.SetCursorPos(cursor.X,cursor.Y);}
+        MaximizeButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        if(WindowState!=WindowState.Maximized)throw new InvalidOperationException("Launcher did not maximize");
+        MinimizeButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        RestoreAndShow();if(WindowState!=WindowState.Maximized)throw new InvalidOperationException("Launcher lost maximized state");
+        MaximizeButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        if(WindowState!=WindowState.Normal)throw new InvalidOperationException("Launcher did not restore size");
         MinimizeButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         if(WindowState!=WindowState.Minimized)throw new InvalidOperationException("Launcher did not minimize");

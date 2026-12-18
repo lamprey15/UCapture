@@ -10,4 +10,10 @@
 <Compile Include="../src/UCapture/Ui.cs" Link="Ui.cs" />
 <Compile Include="../src/UCapture/Icons.cs" Link="Icons.cs" />
 <Compile Include="../src/UCapture/RuntimeOptions.cs" Link="RuntimeOptions.cs" />
-</ItemGroup><ItemGroup><PackageReference Include="WPF-UI" Version="4.3.0" /></ItemGroup></Project>
+</ItemGroup><ItemGroup><PackageReference Include="WPF-UI" Version="4.3.0" /></ItemGroup><ItemGroup>
+<Compile Include="../src/UCapture/OcrService.cs" Link="OcrService.cs" />
+<Compile Include="../src/UCapture/OcrText.cs" Link="OcrText.cs" />
+<Compile Include="../src/UCapture/OcrResultWindow.cs" Link="OcrResultWindow.cs" />
+<Compile Include="../src/UCapture/WindowActions.cs" Link="WindowActions.cs" />
+<PackageReference Include="TesseractOCR" Version="5.5.9" />
+</ItemGroup></Project>

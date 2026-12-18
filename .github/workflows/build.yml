@@ -40,6 +40,9 @@ jobs:
               }
             }
           }
+      - name: Prepare official native OCR prerequisite on isolated runner
+        shell: pwsh
+        run: ./scripts/ensure-ocr-runtime.ps1
       - name: Run published Windows app and capture real rendered windows
         shell: pwsh
         run: ./scripts/ui-smoke.ps1
@@ -101,6 +104,10 @@ jobs:
         if: steps.version.outputs.publish == 'true'
         shell: pwsh
         run: ./scripts/package.ps1
+      - name: Prepare official native OCR prerequisite on isolated installer runner
+        if: steps.version.outputs.publish == 'true'
+        shell: pwsh
+        run: ./scripts/ensure-ocr-runtime.ps1
       - name: Install package and validate shortcuts and installed app
         if: steps.version.outputs.publish == 'true'
         shell: pwsh

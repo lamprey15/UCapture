@@ -11,6 +11,7 @@ public sealed class EditorSurface : UserControl {
     readonly Canvas canvas; readonly BitmapSource original; Action? refreshDpi; readonly Action<BitmapSource> cropped; readonly System.Collections.Generic.Stack<UIElement> redo=new(); bool dirty; public bool Dirty => dirty; public void MarkClean()=>dirty=false; readonly TextBlock status=new(); readonly TextBox text=new Wpf.Ui.Controls.TextBox{Name="DescriptionInput",PlaceholderText="설명 입력",FontSize=14,Width=160,Margin=new Thickness(4),ClearButtonEnabled=false};
     readonly ComboBox colors=new(){FontSize=14,Width=90,Margin=new Thickness(4)};
     readonly Slider size=new(){Minimum=1,Maximum=16,Value=3,Width=75,Margin=new Thickness(6)};
+    static OcrResultWindow? ocrResult;
     string tool="사각형";Point start;UIElement? active;Polyline? pen;int number=1;
     public EditorSurface(BitmapSource image, Action<BitmapSource> cropped) {
         this.cropped=cropped; original=BitmapTools.Detach(image); Background=Ui.CanvasBackground; FontSize=14; UseLayoutRounding=true; SnapsToDevicePixels=true;
@@ -28,7 +29,7 @@ public sealed class EditorSurface : UserControl {
         var redoButton=Ui.Tool(topOptions,"다시 실행","다시 실행",Redo);redoButton.Content=Icons.Create("다시 실행",Ui.Accent,20,true);redoButton.Width=40;redoButton.Padding=new Thickness(8);
         var toolButtons=new System.Collections.Generic.Dictionary<string,Button>();
         void HighlightTool(){foreach(var pair in toolButtons){pair.Value.Background=pair.Key==tool?new SolidColorBrush(Color.FromRgb(229,237,255)):Brushes.White;pair.Value.Foreground=pair.Key==tool?Ui.Accent:Brushes.Black;}}
-        foreach(var name in new[]{"사각형","화살표","펜","형광펜","텍스트","번호","가림","자르기"}) {var n=name;toolButtons[n]=Ui.Tool(toolbar,n,n,()=>{tool=n;status.Text=n+" 선택됨";HighlightTool();});toolButtons[n].Content=Icons.Create(n,Ui.Accent,20,true);toolButtons[n].Width=40;toolButtons[n].FontSize=14;toolButtons[n].Padding=new Thickness(8);toolButtons[n].BorderThickness=new Thickness(0);}HighlightTool();
+        foreach(var name in new[]{"텍스트 추출","사각형","화살표","펜","형광펜","텍스트","번호","가림","자르기"}) {var n=name;toolButtons[n]=Ui.Tool(toolbar,n,n,()=>{tool=n;status.Text=n+" 선택됨";HighlightTool();});if(n!="텍스트 추출")toolButtons[n].Content=Icons.Create(n,Ui.Accent,20,true);toolButtons[n].Width=n=="텍스트 추출"?120:40;toolButtons[n].FontSize=14;toolButtons[n].Padding=new Thickness(8);toolButtons[n].BorderThickness=new Thickness(0);}HighlightTool();
         colors.ItemsSource=new[]{"빨강","파랑","초록","검정","흰색"};colors.SelectedIndex=0;properties.Children.Add(new TextBlock{Text="색상",VerticalAlignment=VerticalAlignment.Center,Foreground=Ui.Muted});properties.Children.Add(colors);
         properties.Children.Add(new TextBlock{Text="두께",VerticalAlignment=VerticalAlignment.Center,Foreground=Ui.Muted,Margin=new Thickness(10,0,0,0)});properties.Children.Add(size);
         Ui.Tool(actions,"복사","복사",Copy);var saveButton=Ui.Tool(actions,"저장","저장",Save);Ui.Primary(saveButton);
@@ -47,20 +48,20 @@ public sealed class EditorSurface : UserControl {
         foreach(var selector in new[]{zoom,colors})selector.PreviewMouseWheel+=(_,e)=>{if(!selector.IsDropDownOpen)e.Handled=true;};
         root.Children.Add(new ScrollViewer {Content=canvas,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Padding=new Thickness(24),HorizontalContentAlignment=HorizontalAlignment.Center,VerticalContentAlignment=VerticalAlignment.Center});
         canvas.MouseLeftButtonDown+=Down;canvas.MouseMove+=Move;canvas.MouseLeftButtonUp+=Up;
-        PreviewKeyDown+=(_,e)=>{if(Keyboard.Modifiers==ModifierKeys.Control && !text.IsKeyboardFocusWithin){if(e.Key==Key.Z){Undo();e.Handled=true;}if(e.Key==Key.Y){Redo();e.Handled=true;}if(e.Key==Key.C){Copy();e.Handled=true;}if(e.Key==Key.S){Save();e.Handled=true;}}if(e.Key==Key.Escape&&active!=null){canvas.Children.Remove(active);active=null;canvas.ReleaseMouseCapture();}};
+        PreviewKeyDown+=(_,e)=>{if(Keyboard.Modifiers==(ModifierKeys.Control|ModifierKeys.Shift)&&e.Key==Key.T){tool="텍스트 추출";status.Text="텍스트를 추출할 영역을 드래그하세요. Esc로 취소";HighlightTool();e.Handled=true;return;}if(Keyboard.Modifiers==ModifierKeys.Control && !text.IsKeyboardFocusWithin){if(e.Key==Key.Z){Undo();e.Handled=true;}if(e.Key==Key.Y){Redo();e.Handled=true;}if(e.Key==Key.C){Copy();e.Handled=true;}if(e.Key==Key.S){Save();e.Handled=true;}}if(e.Key==Key.Escape&&active!=null){canvas.Children.Remove(active);active=null;canvas.ReleaseMouseCapture();}};
     }
     protected override void OnDpiChanged(DpiScale oldDpi,DpiScale newDpi){base.OnDpiChanged(oldDpi,newDpi);refreshDpi?.Invoke();}
     Brush Ink=>colors.SelectedIndex switch {1=>Brushes.DodgerBlue,2=>Brushes.ForestGreen,3=>Brushes.Black,4=>Brushes.White,_=>Brushes.Crimson};
     void Down(object sender,MouseButtonEventArgs e) {
         if(tool=="텍스트"&&string.IsNullOrWhiteSpace(text.Text)){status.Text="위쪽 입력창에 설명을 입력하세요.";text.Focus();return;}
-        start=Bounded(e.GetPosition(canvas)); dirty=true;redo.Clear();
+        start=Bounded(e.GetPosition(canvas)); if(tool!="텍스트 추출"){dirty=true;redo.Clear();}
         if(tool=="텍스트"||tool=="번호") {
             UIElement element=tool=="텍스트"?new TextBlock {Text=text.Text,Foreground=Ink,FontSize=22,FontWeight=FontWeights.Bold}:new Border {Background=Ink,CornerRadius=new CornerRadius(18),Width=36,Height=36,Child=new TextBlock {Text=(number++).ToString(),Foreground=Brushes.White,FontSize=20,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center}};
             Canvas.SetLeft(element,start.X);Canvas.SetTop(element,start.Y);element.IsHitTestVisible=false;canvas.Children.Add(element);return;
         }
         if(tool=="펜"||tool=="형광펜") {pen=new Polyline {Opacity=tool=="형광펜"?.35:1,Stroke=Ink,StrokeThickness=tool=="형광펜"?Math.Max(14,size.Value*4):size.Value,StrokeLineJoin=PenLineJoin.Round};pen.Points.Add(start);active=pen;}
         else if(tool=="화살표")active=new System.Windows.Shapes.Path {Stroke=Ink,StrokeThickness=size.Value,StrokeLineJoin=PenLineJoin.Round};
-        else active=new Rectangle {Width=0,Height=0,Stroke=tool=="가림"?Brushes.Black:tool=="자르기"?Brushes.DeepSkyBlue:Ink,StrokeThickness=size.Value,Fill=tool=="가림"?Brushes.Black:Brushes.Transparent};
+        else active=new Rectangle {Width=0,Height=0,Stroke=tool=="가림"?Brushes.Black:tool=="자르기"||tool=="텍스트 추출"?Brushes.DeepSkyBlue:Ink,StrokeThickness=tool=="텍스트 추출"?2:size.Value,Fill=tool=="가림"?Brushes.Black:Brushes.Transparent};
         if(active is Rectangle){Canvas.SetLeft(active,start.X);Canvas.SetTop(active,start.Y);}active.IsHitTestVisible=false;canvas.Children.Add(active);canvas.CaptureMouse();
     }
     Point Bounded(Point p)=>new(Math.Clamp(p.X,0,canvas.Width),Math.Clamp(p.Y,0,canvas.Height));
@@ -75,12 +76,23 @@ public sealed class EditorSurface : UserControl {
     }
     void Up(object sender,MouseButtonEventArgs e) {
         if(active==null)return;Move(sender,e);canvas.ReleaseMouseCapture();
+        if(tool=="텍스트 추출"&&active is Rectangle selection){
+            canvas.Children.Remove(selection);active=null;pen=null;
+            var region=OcrService.Selection(start,Bounded(e.GetPosition(canvas)),(int)canvas.Width,(int)canvas.Height);
+            try{
+                var selected=PrepareOcrSelection(region);
+                ocrResult?.Close();ocrResult=new OcrResultWindow{Owner=Window.GetWindow(this)};ocrResult.Show();
+                _ = ocrResult.RecognizeAsync(selected);status.Text="선택 영역을 추출합니다. 결과창에서 확인 후 복사하세요.";
+            }catch(Exception ex){status.Text=ex is InvalidDataException?ex.Message:"텍스트 추출을 준비하지 못했습니다. 다시 선택하세요.";System.Diagnostics.Trace.WriteLine(ex);}
+            return;
+        }
         if(tool=="자르기"&&active is Rectangle r) {
             canvas.Children.Remove(r);int x=(int)Canvas.GetLeft(r),y=(int)Canvas.GetTop(r),w=(int)r.Width,h=(int)r.Height;
             if(w>1&&h>1){var cropped=new CroppedBitmap(Render(),new Int32Rect(x,y,Math.Min(w,(int)canvas.Width-x),Math.Min(h,(int)canvas.Height-y)));this.cropped(BitmapTools.Detach(cropped));}
         }
         active=null;pen=null;
     }
+    internal BitmapSource PrepareOcrSelection(Int32Rect region){OcrService.ValidateRegion(region.Width,region.Height);return BitmapTools.Detach(new CroppedBitmap(Render(),region));}
     void Undo(){if(active!=null){canvas.ReleaseMouseCapture();canvas.Children.Remove(active);active=null;return;}if(canvas.Children.Count>1){var last=canvas.Children[canvas.Children.Count-1];redo.Push(last);canvas.Children.Remove(last);dirty=true;}}
     void Redo(){if(redo.Count>0){canvas.Children.Add(redo.Pop());dirty=true;}}
 
